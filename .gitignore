@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+.kotlin/
+.idea/
+*.iml
+
+# Die APK liegt bei den Releases
+*.apk
+
+# Schlüssel gehören nie ins Repository
+*.jks
+*.keystore
+keystore.properties
