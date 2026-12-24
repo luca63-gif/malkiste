@@ -195,7 +195,7 @@ fun DotsScreen(s: DotsState) {
     var view by remember { mutableStateOf<DotsView?>(null) }
     var share by remember { mutableStateOf(false) }
     val name = s.app.store.find(s.picture.id)?.name ?: s.picture.name
-    BackHandler { s.app.home() }
+    BackHandler { s.app.back() }
     LaunchedEffect(s.note) { if (s.note != null) { delay(2600); s.note = null } }
     LaunchedEffect(s.picture) { delay(3000); s.save() }
     // Erst das fertige Bild zeigen, dann feiern
@@ -205,7 +205,7 @@ fun DotsScreen(s: DotsState) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(16.dp)) {
             Row(Modifier.height(64.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                RoundButton(Icons.back, "Zurück zum Menü", { s.app.home() }, size = 56.dp, color = cs.surfaceContainer)
+                RoundButton(Icons.back, "Zurück", { s.app.back() }, size = 56.dp, color = cs.surfaceContainer)
                 Text(name, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                 Box(Modifier.weight(1f).height(16.dp).clip(CircleShape).background(cs.surfaceVariant)) {
                     val p by animateFloatAsState(s.n / s.dots.size.toFloat(), label = "progress")

@@ -83,9 +83,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private var screenS by mutableStateOf<Screen>(Screen.Gallery)
     var screen: Screen
         get() = screenS
-        private set(v) { screenS = v; fromLessons = false; PenGate.opened() }
-    /** Aus der Auswahl von „Zeichnen lernen“ geöffnet: Zurück führt wieder dorthin. */
-    private var fromLessons = false
+        private set(v) { from = (screenS as? Screen.Shelf)?.kind; screenS = v; PenGate.opened(v is Screen.Shelf) }
+    /** Aus dieser Auswahl geöffnet: Zurück führt wieder dorthin. */
+    private var from: ShelfKind? = null
     private var opening = false
     /** Das im Hauptmenü gewählte Album, neue Bilder kommen dort hinein. */
     var album by mutableStateOf<String?>(null)
@@ -118,7 +118,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         screen = Screen.Draw(s)
     }
 
-    fun newLesson(f: Sticker) { newDrawing(name = f.name, lesson = LessonMark(f.id, 0)); fromLessons = true }
+    fun newLesson(f: Sticker) { newDrawing(name = f.name, lesson = LessonMark(f.id, 0)) }
 
     /** Ausmalbild aus einer Szene oder Figur. Die Linien werden im Hintergrund gezeichnet. */
     fun newColoring(name: String, lines: (Int, Int) -> Bitmap) = scope.launch {
@@ -168,7 +168,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun trash() { screen = Screen.Trash }
     fun home() { save(); screen = Screen.Gallery }
     /** Eine Seite zurück. */
-    fun back() { if (fromLessons) { save(); shelf(ShelfKind.LEARN) } else home() }
+    fun back() { val k = from; if (k != null) { save(); shelf(k) } else home() }
 
     fun save() = when (val s = screen) {
         is Screen.Draw -> s.state.save()
@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.getString("open")?.let { if (app.screen == Screen.Gallery) app.reopen(it) }
         setContent {
             // Auf langsamen Tablets zählt die Ruhezeit erst, wenn die neue Seite wirklich zu sehen ist
-            LaunchedEffect(app.screen) { repeat(2) { withFrameNanos {} }; PenGate.opened() }
+            LaunchedEffect(app.screen) { repeat(2) { withFrameNanos {} }; PenGate.opened(app.screen is Screen.Shelf) }
             MalkisteTheme(app.prefs.theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Crossfade(app.screen, animationSpec = tween(180), label = "screen") { s ->

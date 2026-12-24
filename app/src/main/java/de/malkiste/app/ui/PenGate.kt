@@ -25,17 +25,22 @@ class PenGate(metrics: DisplayMetrics, private val forward: (MotionEvent) -> Uni
     companion object {
         /** Nach dem Öffnen eines Menüs zählt ein zweiter Kontakt an derselben Stelle so lange nicht. */
         private const val QUIET = 400L
+        /** Auf einer Auswahlseite zählt so lange gar kein Tipp, damit nicht gleich die erste Vorlage aufgeht. */
+        private const val SHELF = 800L
+        /** Und so lange keiner an der Stelle, an der gerade noch der Knopf im Menü war. */
+        private const val SHELF_NEAR = 1500L
         /** Setzt der Stift so schnell an derselben Stelle wieder auf, war es ein Prellen. */
         private const val BOUNCE = 120L
         /** So lange nach dem Stift gelten Finger als aufgelegte Hand. */
         private const val HAND = 800L
 
         private var openedAt = -10_000L
+        private var shelf = false
         private var onCanvas = false
         var target: ZoomTarget? = null
 
         /** Ein Menü oder eine neue Seite ist aufgegangen. */
-        fun opened() { openedAt = SystemClock.uptimeMillis() }
+        fun opened(shelf: Boolean = false) { openedAt = SystemClock.uptimeMillis(); this.shelf = shelf }
         /** Dieser Strich landet auf der Zeichenfläche, dort darf man beliebig schnell neu ansetzen. */
         fun canvas() { onCanvas = true }
 
@@ -104,7 +109,9 @@ class PenGate(metrics: DisplayMetrics, private val forward: (MotionEvent) -> Uni
         if (isPen) penAt = e.eventTime
         val near = hypot(e.getX(p) - upX, e.getY(p) - upY) < 48 * dp
         val since = e.eventTime - upAt
-        swallow = !onCanvas && near && since < BOUNCE || (near || !isPen) && e.eventTime - max(openedAt, 0L) < QUIET
+        val open = e.eventTime - max(openedAt, 0L)
+        val quiet = if (shelf) open < if (near) SHELF_NEAR else SHELF else (near || !isPen) && open < QUIET
+        swallow = !onCanvas && near && since < BOUNCE || quiet
         if (!swallow) { onCanvas = false; send(e, p, MotionEvent.ACTION_DOWN) }
     }
 

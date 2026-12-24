@@ -258,7 +258,7 @@ fun NumbersScreen(s: NumbersState) {
     var ask by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
     val name = s.app.store.find(s.picture.id)?.name ?: s.picture.name
-    BackHandler { s.app.home() }
+    BackHandler { s.app.back() }
     LaunchedEffect(s) { withContext(Dispatchers.Default) { m.hit }; s.ready = true }
     LaunchedEffect(s.note) { if (s.note != null) { delay(2600); s.note = null } }
     LaunchedEffect(s.filled) { delay(3000); s.save() }
@@ -271,7 +271,7 @@ fun NumbersScreen(s: NumbersState) {
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) {
                 Row(Modifier.height(64.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    RoundButton(Icons.back, "Zurück zum Menü", { s.app.home() }, size = 56.dp, color = cs.surfaceContainer)
+                    RoundButton(Icons.back, "Zurück", { s.app.back() }, size = 56.dp, color = cs.surfaceContainer)
                     Text(name, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                     Box(Modifier.weight(1f).height(16.dp).clip(CircleShape).background(cs.surfaceVariant)) {
                         val p by animateFloatAsState(s.filled.size / m.regions.size.toFloat(), label = "progress")
