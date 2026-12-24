@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,6 +42,7 @@ import de.malkiste.app.ui.MalkisteTheme
 import de.malkiste.app.ui.DotsScreen
 import de.malkiste.app.ui.DotsState
 import de.malkiste.app.ui.Flip
+import de.malkiste.app.ui.PenGate
 import de.malkiste.app.ui.PhotoScreen
 import de.malkiste.app.ui.ShelfKind
 import de.malkiste.app.ui.ShelfScreen
@@ -175,6 +178,10 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
 class MainActivity : ComponentActivity() {
     private val app: AppState by viewModels()
+    private val gate by lazy { PenGate(resources.displayMetrics) { super.dispatchTouchEvent(it) } }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { gate.touch(e); return true }
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean { gate.hover(e); return super.dispatchGenericMotionEvent(e) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,6 +190,7 @@ class MainActivity : ComponentActivity() {
         app.measure(windowManager)
         savedInstanceState?.getString("open")?.let { if (app.screen == Screen.Gallery) app.reopen(it) }
         setContent {
+            LaunchedEffect(app.screen) { PenGate.opened() }
             MalkisteTheme(app.prefs.theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Crossfade(app.screen, animationSpec = tween(180), label = "screen") { s ->

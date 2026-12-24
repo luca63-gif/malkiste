@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ private const val MAX_FAVORITES = 16
 
 @Composable
 fun BoxScope.ColorPanel(prefs: Prefs, visible: Boolean, onClose: () -> Unit) {
+    LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
     AnimatedVisibility(visible, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(MutableInteractionSource(), null, onClick = onClose))

@@ -34,7 +34,7 @@ Beim Malen:
 - **86 Sticker und Text**, die sich auch später noch schieben, drehen und vergrößern lassen.
 - **Auswählen, Lineal, Spiegeln, Mandala, Pipette, drei Ebenen** und ein Film, der zeigt, wie das Bild entstanden ist.
 - **Farbrad**, Lieblingsfarben, zuletzt benutzte Farben und fertige Farbkästen.
-- **Stift**: Druck wird erkannt, die Stifttaste radiert, und Finger und Handballen malen nicht mit.
+- **Stift**: Die App wird nur mit dem Stift bedient. Druck wird erkannt, die Stifttaste radiert, die aufgelegte Hand stört nicht. Finger können nur zoomen, indem man zwei auseinander- oder zusammenzieht.
 
 Ordnung:
 

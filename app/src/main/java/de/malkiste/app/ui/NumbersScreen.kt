@@ -102,7 +102,7 @@ class NumbersState(val app: AppState, start: Picture, val motif: Motif, private 
 }
 
 /** Zeigt das Motiv, nimmt Tippen, Wischen und Zoomen entgegen. */
-class NumbersView(ctx: Context) : View(ctx) {
+class NumbersView(ctx: Context) : View(ctx), ZoomTarget {
     var state: NumbersState? = null
     var filled: Set<Int> = emptySet()
         set(v) {
@@ -190,8 +190,6 @@ class NumbersView(ctx: Context) : View(ctx) {
         c.restore()
     }
 
-    private var pinch = false
-    private var ignore = false
     private var brushing = false
     private var downX = 0f
     private var downY = 0f
@@ -213,39 +211,34 @@ class NumbersView(ctx: Context) : View(ctx) {
         val st = state ?: return false
         if (!labels) return true
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                pinch = false; brushing = false
-                val finger = e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                ignore = finger && st.prefs.stylusOnly
-                downX = e.x; downY = e.y
+            MotionEvent.ACTION_DOWN -> { PenGate.canvas(); brushing = false; downX = e.x; downY = e.y }
+            MotionEvent.ACTION_MOVE -> {
+                // Mit dem Stift über mehrere Felder streichen. Die gewählte Zahl bleibt dabei gleich.
+                if (!brushing && hypot(e.x - downX, e.y - downY) > slop * 2) { brushing = true; stroke = st.number; brush(downX, downY) }
+                if (brushing) { for (k in 0 until e.historySize) brush(e.getHistoricalX(k), e.getHistoricalY(k)); brush(e.x, e.y) }
             }
-            MotionEvent.ACTION_POINTER_DOWN -> if (!brushing) { pinch = true; grab(e) }
-            MotionEvent.ACTION_MOVE -> when {
-                pinch -> if (e.pointerCount >= 2) {
-                    val ox = px; val oy = py; val od = pd
-                    grab(e)
-                    val to = (s * pd / od).coerceIn(home, home * 7); val k = to / s
-                    tx = px - (ox - tx) * k; ty = py - (oy - ty) * k; s = to
-                    keepOnPage(); invalidate()
-                }
-                !ignore -> {
-                    // Mit gedrücktem Finger über mehrere Felder streichen. Die gewählte Zahl bleibt dabei gleich.
-                    if (!brushing && hypot(e.x - downX, e.y - downY) > slop * 2) { brushing = true; stroke = st.number; brush(downX, downY) }
-                    if (brushing) { for (k in 0 until e.historySize) brush(e.getHistoricalX(k), e.getHistoricalY(k)); brush(e.x, e.y) }
-                }
-            }
-            MotionEvent.ACTION_UP -> if (!pinch && !brushing) { if (ignore) st.note = Note("Gerade malt nur der Stift.", "Finger erlauben") { st.prefs.stylusOnly = false; st.note = null } else paintAt(e.x, e.y, true) }
+            MotionEvent.ACTION_UP -> if (!brushing) paintAt(e.x, e.y, true)
         }
         return true
     }
 
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); PenGate.target = this }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (PenGate.target === this) PenGate.target = null }
+
+    private val before = FloatArray(3)
+    private val place = IntArray(2)
+    override fun zoomStart(x: Float, y: Float, dist: Float) { before[0] = s; before[1] = tx; before[2] = ty; getLocationInWindow(place); px = x - place[0]; py = y - place[1]; pd = dist }
+    override fun zoomMove(x: Float, y: Float, dist: Float) {
+        val ox = px; val oy = py; val od = pd
+        px = x - place[0]; py = y - place[1]; pd = dist
+        val to = (s * pd / od).coerceIn(home, home * 7); val k = to / s
+        tx = px - (ox - tx) * k; ty = py - (oy - ty) * k; s = to
+        keepOnPage(); invalidate()
+    }
+    override fun zoomEnd(undo: Boolean) { if (undo) { s = before[0]; tx = before[1]; ty = before[2]; invalidate() } }
+
     private var stroke = 0
     private fun brush(x: Float, y: Float) { if (state?.number == stroke) paintAt(x, y, false) }
-
-    private fun grab(e: MotionEvent) {
-        px = (e.getX(0) + e.getX(1)) / 2; py = (e.getY(0) + e.getY(1)) / 2
-        pd = max(1f, hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)))
-    }
 
     private fun keepOnPage() {
         val w = Motif.W * s; val h = Motif.H * s

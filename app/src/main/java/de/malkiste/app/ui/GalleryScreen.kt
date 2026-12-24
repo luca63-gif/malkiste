@@ -173,6 +173,7 @@ fun GalleryScreen(app: AppState) {
             Text("Tippe unten rechts auf das Plus.", Modifier.padding(top = 6.dp), fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
+        LaunchedEffect(menu) { if (menu) PenGate.opened() }
         BackHandler(menu) { menu = false }
         if (menu) Box(Modifier.fillMaxSize().clickable(MutableInteractionSource(), null) { menu = false })
         Column(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 40.dp), Arrangement.spacedBy(10.dp), Alignment.End) {
@@ -244,7 +245,6 @@ private fun androidx.compose.foundation.layout.BoxScope.SettingsDialog(app: AppS
             }
         }
     }
-    SwitchRow("Nur Stift", "Finger und Hand malen nicht mit.", prefs.stylusOnly) { prefs.stylusOnly = it; prefs.stylusKnown = true }
     SwitchRow("Glatte Formen", "Stift am Ende still halten, dann wird aus dem Strich eine saubere Form.", prefs.snapping) { prefs.snapping = it }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Sicherung", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

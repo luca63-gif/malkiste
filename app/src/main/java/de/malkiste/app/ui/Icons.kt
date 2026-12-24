@@ -33,7 +33,6 @@ object Icons {
     val play = icon(dot(12.0, 12.0, 9.0), "M10 8.500l6 3.500-6 3.500z")
     val paper = icon("M6 3h9l4 4v14H6z", "M9 10h7M9 14h7M9 18h4")
     val pattern = icon("M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M4 12l8-8M4 20L20 4M12 20l8-8")
-    val stylus = icon("M4 20L16 8l3 3L8 21H4zM14 10l3 3", "M3 4l5 5M8 4L3 9")
     val text = icon("M5 6V4h14v2M12 4v16M9 20h6")
     val share = icon("M12 15V4M8 7.500L12 4l4 3.500", "M5 13v6h14v-6")
     val save = icon("M12 4v11M8 11.500l4 3.500 4-3.500", "M5 13v6h14v-6")

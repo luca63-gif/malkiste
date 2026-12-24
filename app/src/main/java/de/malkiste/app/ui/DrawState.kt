@@ -73,7 +73,6 @@ class DrawState(val app: AppState, val id: String, val name: String, start: Pain
     override val toolSize get() = tool.size(prefs.size(tool)) * doc.w / 1920f
     override val eraserSize get() = Tool.ERASER.size(prefs.size(Tool.ERASER)) * doc.w / 1920f
     override val snapping get() = prefs.snapping
-    override val stylusOnly get() = prefs.stylusOnly
 
     fun choose(t: Tool) {
         settle(); special = null
@@ -91,15 +90,6 @@ class DrawState(val app: AppState, val id: String, val name: String, start: Pain
     }
 
     fun use(t: Tool) { settle(); special = t }
-
-    override fun stylusSeen() {
-        if (prefs.stylusKnown) return
-        prefs.stylusKnown = true
-        prefs.stylusOnly = true
-        note = Note("Stift erkannt: Finger malen jetzt nicht mehr mit.", "Ausschalten") { prefs.stylusOnly = false; note = null }
-    }
-
-    override fun fingerIgnored() { note = Note("Gerade malt nur der Stift.", "Finger erlauben") { prefs.stylusOnly = false; note = null } }
 
     override fun strokeStarted(tool: Tool) { if (tool.isPen && tool != Tool.RAINBOW) prefs.used(prefs.color) }
 
@@ -185,7 +175,7 @@ class DrawState(val app: AppState, val id: String, val name: String, start: Pain
         underRail = down && x < 118 * dp
         underTop = down && y < 100 * dp && x > v.width - 260 * dp
         underBar = down && (y > v.height - 116 * dp && kotlin.math.abs(x - v.width / 2) < 390 * dp || flip != null && y > v.height - 200 * dp && kotlin.math.abs(x - v.width / 2) < 300 * dp)
-        underCard = down && x < 400 * dp && y < 330 * dp
+        underCard = down && x < 400 * dp && y < 400 * dp
     }
 
     override fun zoomed(on: Boolean) { zoom = on }

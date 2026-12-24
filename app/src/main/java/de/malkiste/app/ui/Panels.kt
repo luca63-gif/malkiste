@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 /** Kleines Fenster neben einer Leiste. Tippen daneben schließt. */
 @Composable
 private fun BoxScope.Popup(visible: Boolean, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
     if (visible) Box(Modifier.matchParentSize().clickable(MutableInteractionSource(), null, onClick = onClose))
     AnimatedVisibility(visible, modifier, enter = fadeIn() + scaleIn(initialScale = .94f), exit = fadeOut() + scaleOut(targetScale = .96f)) {
@@ -159,7 +160,6 @@ fun BoxScope.MoreSheet(s: DrawState, visible: Boolean, onClose: () -> Unit, pick
         Tile(Icons.play, "Film ansehen", "Zeigt, wie das Bild entstanden ist") { if (s.doc.ops.isEmpty()) { s.note = Note("Male erst etwas, dann gibt es einen Film."); onClose() } else s.overlay = Overlay.FILM },
         Tile(Icons.paper, "Papier", "Bunt, liniert, Comic, Weltraum und mehr", s.doc.paper != Paper.WHITE) { s.overlay = Overlay.PAPER },
         Tile(Icons.text, "Text", "Wörter ins Bild schreiben") { s.overlay = Overlay.TEXT },
-        Tile(Icons.stylus, "Nur Stift", if (p.stylusOnly) "An: Finger und Hand malen nicht mit" else "Aus: Finger malen auch", p.stylusOnly) { p.stylusOnly = !p.stylusOnly; p.stylusKnown = true },
         Tile(Icons.share, "Teilen", "Als Bild speichern oder verschicken") { s.overlay = Overlay.SHARE },
     )
     val cs = MaterialTheme.colorScheme
@@ -178,6 +178,7 @@ fun BoxScope.MoreSheet(s: DrawState, visible: Boolean, onClose: () -> Unit, pick
                         }
                     }
                 }
+                if (row.size < 4) androidx.compose.foundation.layout.Spacer(Modifier.weight((4 - row.size).toFloat()))
             }
         }
     }

@@ -36,10 +36,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Zeigt ein [PaintDoc] und nimmt Stift und Finger entgegen. Das Bild ist in Kacheln zerlegt, damit beim Malen
+ * Zeigt ein [PaintDoc] und nimmt den Stift entgegen, Finger filtert vorher [PenGate]. Das Bild ist in Kacheln zerlegt, damit beim Malen
  * nur die kleine veränderte Stelle neu an die Grafikkarte geht.
  */
-class CanvasView(ctx: Context) : View(ctx) {
+class CanvasView(ctx: Context) : View(ctx), ZoomTarget {
     interface Host {
         val tool: Tool
         val color: Int
@@ -47,11 +47,8 @@ class CanvasView(ctx: Context) : View(ctx) {
         val eraserSize: Float
         val symmetry: Symmetry
         val snapping: Boolean
-        val stylusOnly: Boolean
         val floating: Floating?
         val ruler: Ruler?
-        fun stylusSeen()
-        fun fingerIgnored()
         fun tap(tool: Tool, x: Float, y: Float)
         /** Neben das schwebende Teil getippt. */
         fun outside(x: Float, y: Float)
@@ -93,7 +90,7 @@ class CanvasView(ctx: Context) : View(ctx) {
     private var ty = 0f
     private var home = 1f
 
-    private enum class Mode { IDLE, DRAW, SNAPPED, TAP, MOVE, TURN, OUTSIDE, TWIST, LASSO, RULER_MOVE, RULER_TURN, RULER_TWIST, PINCH, IGNORE }
+    private enum class Mode { IDLE, DRAW, SNAPPED, TAP, MOVE, TURN, OUTSIDE, LASSO, RULER_MOVE, RULER_TURN, IGNORE }
     private var mode = Mode.IDLE
     private var pointer = -1
     private var stylus = false
@@ -291,12 +288,11 @@ class CanvasView(ctx: Context) : View(ctx) {
                 requestUnbufferedDispatch(e)
                 stylus = e.isPen(0)
                 hover.set(-1f, -1f)
-                if (stylus) h.stylusSeen()
+                PenGate.canvas()
                 pointer = e.getPointerId(0)
                 downAt = e.eventTime
                 down.set(e.x, e.y); last.set(e.x, e.y); still.set(e.x, e.y); lastTime = e.eventTime
                 travelled = 0f
-                val finger = e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
                 // Radiergummi-Ende oder gedrückte Stifttaste: solange radieren
                 val rub = e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || stylus && e.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
                 val tool = if (rub && h.tool.draws) Tool.ERASER else h.tool
@@ -304,8 +300,7 @@ class CanvasView(ctx: Context) : View(ctx) {
                 val grab = if (f != null) grabFloating(f, e.x, e.y) else if (r != null) grabRuler(r, e.x, e.y) else null
                 adjusting = false; edge = 0; erasing = tool == Tool.ERASER
                 mode = when {
-                    grab != null -> if (grab == Mode.OUTSIDE && finger && h.stylusOnly) Mode.IGNORE else grab
-                    finger && h.stylusOnly && tool != Tool.PIPETTE -> Mode.IGNORE
+                    grab != null -> grab
                     d.busy -> Mode.IGNORE
                     tool == Tool.SELECT -> { loop = Points().apply { add(toDocX(e.x), toDocY(e.y), 1f) }; Mode.LASSO }
                     tool.draws -> {
@@ -321,17 +316,6 @@ class CanvasView(ctx: Context) : View(ctx) {
                     }
                     else -> Mode.TAP
                 }
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> when (mode) {
-                // Zweiter Finger kurz nach dem ersten: Zoomen gemeint, nicht Malen
-                Mode.DRAW -> if (!stylus) {
-                    if (e.eventTime - downAt < 350 || travelled < 40 * dp) { d.cancel(); stopHolding(); h.pen(0f, 0f, false); startPinch(e) }
-                }
-                Mode.IDLE, Mode.IGNORE, Mode.TAP -> if (!e.isPen(e.actionIndex)) startPinch(e)
-                Mode.LASSO -> if (!stylus) { loop = null; startPinch(e) }
-                Mode.MOVE, Mode.TURN, Mode.OUTSIDE -> if (!stylus) { mode = Mode.TWIST; h.floating?.let { size0 = it.size; rot0 = it.rot }; measureTwist(e) }
-                Mode.RULER_MOVE, Mode.RULER_TURN -> if (!stylus) { mode = Mode.RULER_TWIST; h.ruler?.let { rot0 = it.angle }; measureTwist(e) }
-                else -> Unit
             }
             MotionEvent.ACTION_MOVE -> when (mode) {
                 Mode.DRAW -> {
@@ -358,31 +342,9 @@ class CanvasView(ctx: Context) : View(ctx) {
                     f.rot = settle(rot0 + degrees(dx, dy) - angle0, 45f, 4f)
                     invalidate()
                 }
-                Mode.TWIST -> if (e.pointerCount >= 2) h.floating?.let { f ->
-                    val ox = pinchMid.x; val oy = pinchMid.y
-                    measure(e)
-                    f.x += (pinchMid.x - ox) / s; f.y += (pinchMid.y - oy) / s
-                    f.size = f.limit(size0 * pinchDist / dist0)
-                    f.rot = settle(rot0 + degrees(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)) - angle0, 45f, 4f)
-                    invalidate()
-                }
                 Mode.RULER_MOVE -> h.ruler?.let { r -> r.x = (r.x + (e.x - last.x) / s).coerceIn(0f, d.w.toFloat()); r.y = (r.y + (e.y - last.y) / s).coerceIn(0f, d.h.toFloat()); last.set(e.x, e.y); invalidate() }
                 Mode.RULER_TURN -> h.ruler?.let { r -> r.angle = settle(rot0 + degrees(e.x - (r.x * s + tx), e.y - (r.y * s + ty)) - angle0, 15f, 2f); invalidate() }
-                Mode.RULER_TWIST -> if (e.pointerCount >= 2) h.ruler?.let { r ->
-                    val ox = pinchMid.x; val oy = pinchMid.y
-                    measure(e)
-                    r.x += (pinchMid.x - ox) / s; r.y += (pinchMid.y - oy) / s
-                    r.angle = settle(rot0 + degrees(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)) - angle0, 15f, 2f)
-                    invalidate()
-                }
-                Mode.PINCH -> if (e.pointerCount >= 2) pinch(e)
                 else -> Unit
-            }
-            MotionEvent.ACTION_POINTER_UP -> {
-                if (mode == Mode.PINCH) { if (e.pointerCount <= 2) endPinch() }
-                else if (mode == Mode.TWIST || mode == Mode.RULER_TWIST) mode = Mode.IGNORE
-                else if (mode == Mode.SNAPPED && e.getPointerId(e.actionIndex) == pointer) { finish(d, cancelled(e)); mode = Mode.IGNORE }
-                else if (mode == Mode.DRAW && e.getPointerId(e.actionIndex) == pointer) { finish(d, cancelled(e)); mode = Mode.IGNORE }
             }
             MotionEvent.ACTION_UP -> {
                 when (mode) {
@@ -393,8 +355,6 @@ class CanvasView(ctx: Context) : View(ctx) {
                     }
                     Mode.OUTSIDE -> if (!cancelled(e)) h.outside(toDocX(e.x), toDocY(e.y))
                     Mode.LASSO -> { val l = loop; loop = null; invalidate(); if (l != null && !cancelled(e)) { if (travelled < 24 * dp) h.tap(Tool.SELECT, toDocX(down.x), toDocY(down.y)) else h.lasso(l) } }
-                    Mode.IGNORE -> if (h.floating == null && h.ruler == null && h.stylusOnly && !stylus && e.eventTime - downAt > 60) h.fingerIgnored()
-                    Mode.PINCH -> endPinch()
                     else -> Unit
                 }
                 mode = Mode.IDLE
@@ -488,22 +448,22 @@ class CanvasView(ctx: Context) : View(ctx) {
         }
     }
 
-    private fun measureTwist(e: MotionEvent) { measure(e); dist0 = pinchDist; angle0 = degrees(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); PenGate.target = this }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (PenGate.target === this) PenGate.target = null }
 
-    private fun startPinch(e: MotionEvent) {
-        mode = Mode.PINCH
-        measure(e)
+    private val before = FloatArray(3)
+    private val place = IntArray(2)
+
+    override fun zoomStart(x: Float, y: Float, dist: Float) {
+        before[0] = s; before[1] = tx; before[2] = ty
+        getLocationInWindow(place)
+        pinchMid.set(x - place[0], y - place[1]); pinchDist = dist
     }
 
-    private fun measure(e: MotionEvent) {
-        pinchMid.set((e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2)
-        pinchDist = max(1f, hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)))
-    }
-
-    private fun pinch(e: MotionEvent) {
+    override fun zoomMove(x: Float, y: Float, dist: Float) {
         val ox = pinchMid.x; val oy = pinchMid.y; val od = pinchDist
-        measure(e)
-        val to = (s * pinchDist / od).coerceIn(home * .8f, home * 10f)
+        pinchMid.set(x - place[0], y - place[1]); pinchDist = dist
+        val to = (s * dist / od).coerceIn(home * .8f, home * 10f)
         val k = to / s
         tx = pinchMid.x - (ox - tx) * k
         ty = pinchMid.y - (oy - ty) * k
@@ -513,11 +473,12 @@ class CanvasView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
-    private fun endPinch() {
-        mode = Mode.IGNORE
+    override fun zoomEnd(undo: Boolean) {
         val d = doc ?: return
+        if (undo) { s = before[0]; tx = before[1]; ty = before[2]; invalidate() }
         val moved = abs(tx - (width - d.w * home) / 2) > 24 * dp || abs(ty - (height - d.h * home) / 2) > 24 * dp
-        if (s < home * 1.05f && (!moved || s < home * .97f)) resetZoom()
+        if (undo) host?.zoomed(moved || s > home * 1.01f)
+        else if (s < home * 1.05f && (!moved || s < home * .97f)) resetZoom()
     }
 
     companion object { private const val TILE = 256 }

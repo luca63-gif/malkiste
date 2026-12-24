@@ -18,11 +18,6 @@ class Prefs(ctx: Context) {
     private var themeS by mutableStateOf(ThemeMode.entries[sp.getInt("theme", 0)])
     var theme get() = themeS; set(v) { themeS = v; edit { putInt("theme", v.ordinal) } }
 
-    private var stylusS by mutableStateOf(sp.getBoolean("stylusOnly", false))
-    var stylusOnly get() = stylusS; set(v) { stylusS = v; edit { putBoolean("stylusOnly", v) } }
-    /** Wurde „Nur Stift“ schon einmal von selbst eingeschaltet? */
-    var stylusKnown get() = sp.getBoolean("stylusKnown", false); set(v) = edit { putBoolean("stylusKnown", v) }
-
     private var snapS by mutableStateOf(sp.getBoolean("snapping", true))
     var snapping get() = snapS; set(v) { snapS = v; edit { putBoolean("snapping", v) } }
 

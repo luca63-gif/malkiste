@@ -91,6 +91,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 /** Abgedunkelter Hintergrund. Antippen oder Zurück schließt. */
 @Composable
 private fun BoxScope.Scrim(visible: Boolean, onClose: () -> Unit) {
+    LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
     AnimatedVisibility(visible, Modifier.matchParentSize(), fadeIn(tween(160)), fadeOut(tween(140))) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(MutableInteractionSource(), null, onClick = onClose))
@@ -117,6 +118,8 @@ fun BoxScope.BottomSheet(visible: Boolean, title: String, onClose: () -> Unit, c
 @Composable
 fun BoxScope.Dialog(visible: Boolean, title: String?, onClose: () -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
     Scrim(visible, onClose)
+    // Auch wenn im offenen Fenster die nächste Frage erscheint
+    LaunchedEffect(title) { if (visible) PenGate.opened() }
     AnimatedVisibility(visible, Modifier.align(Alignment.Center).imePadding(), fadeIn(tween(160)) + scaleIn(tween(200), .92f), fadeOut(tween(120)) + scaleOut(tween(140), .95f)) {
         Surface(Modifier.padding(24.dp).widthIn(max = width).fillMaxWidth().clickable(MutableInteractionSource(), null) {}, RoundedCornerShape(36.dp), MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(28.dp), Arrangement.spacedBy(20.dp)) {

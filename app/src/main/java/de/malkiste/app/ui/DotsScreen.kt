@@ -172,14 +172,14 @@ class DotsView(ctx: Context) : View(ctx) {
         val st = state ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                ignore = st.done || e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && st.prefs.stylusOnly
+                PenGate.canvas()
+                ignore = st.done
                 linked = false; x0 = e.x - tx; y0 = e.y - ty
                 if (!ignore) { pen = true; go(x0, y0, 32f) }
             }
             MotionEvent.ACTION_MOVE -> if (!ignore) { for (k in 0 until e.historySize) go(e.getHistoricalX(k) - tx, e.getHistoricalY(k) - ty, 20f); go(e.x - tx, e.y - ty, 20f) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!ignore && !linked) { st.note = Note("Suche die Zahl ${st.n + 1}."); showHint() }
-                if (ignore && !st.done) st.note = Note("Gerade malt nur der Stift.", "Finger erlauben") { st.prefs.stylusOnly = false; st.note = null }
                 pen = false
             }
         }

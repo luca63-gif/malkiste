@@ -276,6 +276,7 @@ private fun StatusChip(s: DrawState, modifier: Modifier) {
 @Composable
 private fun BoxScope.Overlays(s: DrawState, pickPhoto: () -> Unit) {
     val close = { s.overlay = Overlay.NONE }
+    LaunchedEffect(s.overlay) { if (s.overlay != Overlay.NONE) PenGate.opened() }
     PensPopup(s, s.overlay == Overlay.PENS, close)
     LayersPopup(s, s.overlay == Overlay.LAYERS, close)
     MoreSheet(s, s.overlay == Overlay.MORE, close, pickPhoto)
