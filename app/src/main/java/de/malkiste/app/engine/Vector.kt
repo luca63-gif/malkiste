@@ -158,7 +158,7 @@ class Motif(
     val hit: HitMap by lazy { HitMap(this) }
 
     /** Malt das Motiv in Blattkoordinaten. [fill] liefert die Farbe je Feld. */
-    inline fun draw(c: Canvas, fillP: Paint, lineP: Paint, fill: (Int, Region) -> Int) {
+    inline fun draw(c: Canvas, fillP: Paint, lineP: Paint, blank: Boolean = false, fill: (Int, Region) -> Int) {
         for (i in regions.indices) {
             val r = regions[i]
             fillP.color = fill(i, r)
@@ -166,21 +166,28 @@ class Motif(
             lineP.strokeWidth = 4f
             c.drawPath(r.path, lineP)
         }
-        drawDeco(c, fillP, lineP)
+        drawDeco(c, fillP, lineP, blank)
     }
 
-    fun drawDeco(c: Canvas, fillP: Paint, lineP: Paint) {
+    /** [blank]: für Ausmalbilder. Bunte Verzierungen werden weiß mit Umriss, damit man sie selbst ausmalen kann. */
+    fun drawDeco(c: Canvas, fillP: Paint, lineP: Paint, blank: Boolean = false) {
         for (d in deco) {
+            val f = d.fill
+            if (blank && f != null && f != Color.WHITE && Color.luminance(f) > .05f) {
+                fillP.color = Color.WHITE; c.drawPath(d.path, fillP)
+                lineP.strokeWidth = maxOf(d.width, 3f); c.drawPath(d.path, lineP)
+                continue
+            }
             d.fill?.let { fillP.color = it; c.drawPath(d.path, fillP) }
             if (d.width > 0) { lineP.strokeWidth = d.width; c.drawPath(d.path, lineP) }
         }
     }
 
-    fun render(width: Int, filled: Set<Int>): Bitmap {
+    fun render(width: Int, filled: Set<Int>, blank: Boolean = false): Bitmap {
         val b = Bitmap.createBitmap(width, width * H / W, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.scale(width / W.toFloat(), width / W.toFloat())
-        draw(c, Paint(Paint.ANTI_ALIAS_FLAG), linePaint()) { i, r -> if (i in filled) palette[r.n - 1] else Color.WHITE }
+        draw(c, Paint(Paint.ANTI_ALIAS_FLAG), linePaint(), blank) { i, r -> if (i in filled) palette[r.n - 1] else Color.WHITE }
         return b
     }
 
@@ -188,7 +195,7 @@ class Motif(
     fun lineSheet(w: Int, h: Int): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val k = max(w / W.toFloat(), h / H.toFloat())
-        Canvas(b).apply { drawColor(Color.WHITE); translate((w - W * k) / 2, (h - H * k) / 2); scale(k, k); draw(this, Paint(Paint.ANTI_ALIAS_FLAG), linePaint()) { _, _ -> Color.WHITE } }
+        Canvas(b).apply { drawColor(Color.WHITE); translate((w - W * k) / 2, (h - H * k) / 2); scale(k, k); draw(this, Paint(Paint.ANTI_ALIAS_FLAG), linePaint(), true) { _, _ -> Color.WHITE } }
         return whiteToClear(b)
     }
 

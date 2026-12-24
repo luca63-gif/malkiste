@@ -85,22 +85,28 @@ import de.malkiste.app.engine.Tool
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Kleines Fenster neben einer Leiste. Tippen daneben schließt. */
+/** Kleines Fenster neben einer Leiste, wird mit dem X geschlossen. */
 @Composable
 private fun BoxScope.Popup(visible: Boolean, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
     LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
-    if (visible) Box(Modifier.matchParentSize().clickable(MutableInteractionSource(), null, onClick = onClose))
+    if (visible) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) {})
     AnimatedVisibility(visible, modifier, enter = fadeIn() + scaleIn(initialScale = .94f), exit = fadeOut() + scaleOut(targetScale = .96f)) {
         Surface(Modifier.clickable(MutableInteractionSource(), null) {}, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) { content() }
     }
 }
 
 @Composable
+private fun PopupTitle(text: String, modifier: Modifier, onClose: () -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f).padding(start = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    RoundButton(Icons.close, "Schließen", onClose)
+}
+
+@Composable
 fun BoxScope.PensPopup(s: DrawState, visible: Boolean, onClose: () -> Unit) = Popup(visible, onClose, Modifier.align(Alignment.CenterStart).padding(start = 124.dp)) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
-        Text("Welcher Stift soll hierher?", Modifier.padding(start = 8.dp, bottom = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        PopupTitle("Welcher Stift soll hierher?", Modifier.width(592.dp), onClose)
         for (row in Tool.entries.filter { it.isPen }.chunked(5)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in row) {
                 val on = s.tool == t
@@ -121,7 +127,7 @@ fun BoxScope.LayersPopup(s: DrawState, visible: Boolean, onClose: () -> Unit) = 
     val cs = MaterialTheme.colorScheme
     val doc = s.doc
     Column(Modifier.width(372.dp).padding(20.dp), Arrangement.spacedBy(12.dp)) {
-        Text("Ebenen", Modifier.padding(start = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        PopupTitle("Ebenen", Modifier.fillMaxWidth(), onClose)
         for (i in doc.layers.indices.reversed()) {
             val l = doc.layers[i]; val on = i == doc.active
             Row(

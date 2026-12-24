@@ -88,13 +88,13 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
-/** Abgedunkelter Hintergrund. Antippen oder Zurück schließt. */
+/** Abgedunkelter Hintergrund. Er fängt Tipper nur ab: Geschlossen wird mit dem X, sonst klappt ein aufgelegter Handballen alles zu. */
 @Composable
 private fun BoxScope.Scrim(visible: Boolean, onClose: () -> Unit) {
     LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
     AnimatedVisibility(visible, Modifier.matchParentSize(), fadeIn(tween(160)), fadeOut(tween(140))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(MutableInteractionSource(), null, onClick = onClose))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(remember { MutableInteractionSource() }, null) {})
     }
 }
 

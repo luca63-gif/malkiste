@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,9 @@ import de.malkiste.app.AppState
 import de.malkiste.app.data.Album
 import de.malkiste.app.data.Picture
 import de.malkiste.app.data.ThemeMode
+import de.malkiste.app.data.Updater
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.material3.LinearProgressIndicator
 import de.malkiste.app.engine.Art
 import de.malkiste.app.engine.Sticker
 import java.time.Instant
@@ -128,7 +132,13 @@ fun GalleryScreen(app: AppState) {
     var paper by remember { mutableStateOf(false) }
     var newAlbum by remember { mutableStateOf(false) }
     var editAlbum by remember { mutableStateOf<Album?>(null) }
-    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) app.newFromPhoto(uri) { note = Note("Dieses Foto lässt sich nicht öffnen.") } }
+    var photo by remember { mutableStateOf(false) }
+    var use by rememberSaveable { mutableStateOf(0) } // 0 Ausmalbild, 1 nach Zahlen, 2 abpausen
+    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        val failed = { note = Note("Dieses Foto lässt sich nicht öffnen.") }
+        if (uri != null) { if (use == 2) app.newFromPhoto(uri, failed) else app.photoFields(uri, use == 0, failed) }
+    }
+    fun choose(what: Int) { photo = false; use = what; pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     val albums = app.store.albums
     val album = albums.firstOrNull { it.id == app.album }
     LaunchedEffect(albums) { if (app.store.pictures != null && album == null) app.album = null }
@@ -175,7 +185,7 @@ fun GalleryScreen(app: AppState) {
 
         LaunchedEffect(menu) { if (menu) PenGate.opened() }
         BackHandler(menu) { menu = false }
-        if (menu) Box(Modifier.fillMaxSize().clickable(MutableInteractionSource(), null) { menu = false })
+        if (menu) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) {})
         Column(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 40.dp), Arrangement.spacedBy(10.dp), Alignment.End) {
             MenuPill(menu, 6, Icons.pencil, "Leeres Blatt") { menu = false; paper = true }
             MenuPill(menu, 5, Icons.learn, "Zeichnen lernen") { menu = false; app.shelf(ShelfKind.LEARN) }
@@ -183,10 +193,10 @@ fun GalleryScreen(app: AppState) {
             MenuPill(menu, 3, Icons.palette, "Ausmalbild") { menu = false; app.shelf(ShelfKind.COLOR) }
             MenuPill(menu, 2, Icons.dots, "Punkte verbinden") { menu = false; app.shelf(ShelfKind.DOTS) }
             MenuPill(menu, 1, Icons.film, "Daumenkino") { menu = false; app.newDrawing(flip = true) }
-            MenuPill(menu, 0, Icons.photo, "Foto abpausen") { menu = false; pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+            MenuPill(menu, 0, Icons.photo, "Eigenes Foto") { menu = false; photo = true }
             val turn by animateFloatAsState(if (menu) 45f else 0f, label = "plus")
             Box(
-                Modifier.padding(top = 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { menu = !menu }.semantics { contentDescription = if (menu) "Auswahl schließen" else "Neues Bild" },
+                Modifier.padding(top = 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { menu = !menu; PenGate.opened() }.semantics { contentDescription = if (menu) "Auswahl schließen" else "Neues Bild" },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.plus, null, Modifier.size(44.dp).rotate(turn), MaterialTheme.colorScheme.onPrimary) }
         }
@@ -194,9 +204,18 @@ fun GalleryScreen(app: AppState) {
         NoteBar(note, 40.dp)
         SettingsDialog(app, settings, { note = it }) { settings = false }
         PaperDialog(paper, "Welches Papier möchtest du?", null, { paper = false }) { paper = false; app.newDrawing(paper = it) }
+        Dialog(photo, "Was möchtest du mit deinem Foto machen?", { photo = false }, 620.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionRow(Icons.palette, "Ein Ausmalbild daraus machen", { choose(0) })
+                ActionRow(Icons.numbers, "Nach Zahlen malen", { choose(1) })
+                ActionRow(Icons.pencil, "Abpausen", { choose(2) })
+            }
+        }
         Dialog(newAlbum, "Neues Album", { newAlbum = false }, 480.dp) { NameField("", "Anlegen") { app.album = app.store.addAlbum(it).id; newAlbum = false } }
         AlbumDialog(app, editAlbum) { editAlbum = null }
         PictureDialog(app, chosen, { note = it }) { chosen = null }
+        // Nicht dazwischenfunken, wenn gerade etwas anderes offen ist
+        UpdateDialog(app.updater, !menu && !settings && !paper && !newAlbum && !photo && editAlbum == null && chosen == null)
     }
 }
 
@@ -303,6 +322,37 @@ private fun androidx.compose.foundation.layout.BoxScope.PictureDialog(app: AppSt
                 ActionRow(Icons.plus, "Neues Album", { step = 3 })
             }
             else -> NameField("", "Anlegen") { app.store.move(p, app.store.addAlbum(it).id); onClose() }
+        }
+    }
+}
+
+/** Fragt, ob eine neue Version installiert werden soll. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.UpdateDialog(u: Updater, free: Boolean) {
+    val permit = rememberLauncherForActivityResult(StartActivityForResult()) { u.permitted() }
+    var last by remember { mutableStateOf(u.offer) }
+    var shown by remember { mutableStateOf(false) }
+    if (u.offer != null) last = u.offer
+    LaunchedEffect(u.offer, free) { if (u.offer == null) shown = false else if (free) shown = true }
+    val o = last ?: return
+    Dialog(shown, if (u.step == Updater.Step.FAILED) "Das hat nicht geklappt" else "Neue Version ${o.version}", { u.later() }, 560.dp) {
+        val text = when (u.step) {
+            Updater.Step.ASK -> "Es gibt ein Update für Malkiste. Soll es jetzt installiert werden? Deine Bilder bleiben erhalten."
+            Updater.Step.PERMIT -> "Android möchte einmal wissen, ob Malkiste Updates installieren darf. Schalte das auf der nächsten Seite ein und geh dann zurück."
+            Updater.Step.LOAD -> "Wird geladen …"
+            Updater.Step.READY -> "Das Update ist geladen. Tippe im Fenster von Android auf „Aktualisieren“."
+            Updater.Step.FAILED -> "Prüfe die Internetverbindung und versuch es noch einmal."
+        }
+        Text(text, fontSize = 19.sp, lineHeight = 27.sp)
+        if (u.step == Updater.Step.LOAD) LinearProgressIndicator({ u.progress }, Modifier.fillMaxWidth().height(10.dp).clip(CircleShape))
+        else Row(Modifier.align(Alignment.End), Arrangement.spacedBy(12.dp)) {
+            BigButton("Später", { u.later() }, tonal = true)
+            when (u.step) {
+                Updater.Step.PERMIT -> BigButton("Weiter", { permit.launch(u.permitPage()) })
+                Updater.Step.READY -> BigButton("Installieren", { u.install() })
+                Updater.Step.FAILED -> BigButton("Noch einmal", { u.load() })
+                else -> BigButton("Installieren", { u.load() })
+            }
         }
     }
 }

@@ -95,7 +95,7 @@ fun MalkisteTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         val density = Density(uiDensity(constraints.maxWidth, constraints.maxHeight, system.density), min(system.fontScale, 1.1f))
         // Ein Stift wackelt beim Tippen: erst ab einem deutlichen Weg gilt es als Schieben
         val touch = LocalViewConfiguration.current
-        val calm = remember(touch, density) { object : ViewConfiguration by touch { override val touchSlop = 18 * density.density; override val longPressTimeoutMillis = 420L } }
+        val calm = remember(touch, density) { object : ViewConfiguration by touch { override val touchSlop = 18 * density.density; override val longPressTimeoutMillis = 550L } }
         CompositionLocalProvider(LocalDark provides dark, LocalDensity provides density, LocalViewConfiguration provides calm) {
             MaterialTheme(if (dark) Dark else Light, Shapes(large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp)), type, content)
         }

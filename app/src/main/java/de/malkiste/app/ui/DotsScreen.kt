@@ -170,6 +170,7 @@ class DotsView(ctx: Context) : View(ctx) {
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val st = state ?: return false
+        if (PenGate.finger(e)) return true // gemalt wird nur mit dem Stift
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 PenGate.canvas()

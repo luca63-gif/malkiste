@@ -1,6 +1,6 @@
 # Malkiste
 
-Eine einfache Mal-App für Android-Tablets mit Stift, gemacht für Kinder. Das Hauptmenü zeigt nur die eigenen Bilder und ein großes Plus. Keine Werbung, keine Anmeldung, kein Internetzugriff.
+Eine einfache Mal-App für Android-Tablets mit Stift, gemacht für Kinder. Das Hauptmenü zeigt nur die eigenen Bilder und ein großes Plus. Keine Werbung und keine Anmeldung. Ins Internet geht die App nur, um beim Start auf GitHub nach einer neuen Version zu sehen; Bilder und Fotos bleiben auf dem Tablet.
 
 ![Ein Ausmalbild mit gefüllten Flächen](bilder/malen.png)
 
@@ -12,7 +12,7 @@ Eine einfache Mal-App für Android-Tablets mit Stift, gemacht für Kinder. Das H
 
 Die App läuft ab Android 10 und ist für Tablets im Querformat gedacht.
 
-Ein Update einfach über die alte Version installieren, die Bilder bleiben erhalten.
+Ab Version 2.2 sieht die App beim Start selbst nach Updates und fragt, ob sie installiert werden sollen. Beim ersten Mal will Android wissen, ob Malkiste das darf. Die Bilder bleiben erhalten.
 
 ## Was die App kann
 
@@ -20,11 +20,11 @@ Hinter dem Plus:
 
 - **Leeres Blatt** mit 33 Papieren: Farben, Linien, Vorlagen und Landschaften.
 - **Zeichnen lernen**: 82 Figuren Schritt für Schritt, mit blassen Hilfslinien.
-- **Malen nach Zahlen**: 30 Motive in drei Stufen, dazu eigene Fotos. Das Foto wird nur auf dem Tablet umgerechnet.
+- **Malen nach Zahlen**: 30 Motive in drei Stufen, dazu eigene Fotos.
 - **Ausmalbilder**, deren Linien beim Malen stehen bleiben.
 - **Punkte verbinden**: 27 Rätsel von leicht bis schwer.
 - **Daumenkino**: Blatt für Blatt zeichnen und abspielen.
-- **Foto abpausen**.
+- **Eigenes Foto**: zum Ausmalbild machen, nach Zahlen malen oder abpausen.
 
 Beim Malen:
 
@@ -34,7 +34,7 @@ Beim Malen:
 - **86 Sticker und Text**, die sich auch später noch schieben, drehen und vergrößern lassen.
 - **Auswählen, Lineal, Spiegeln, Mandala, Pipette, drei Ebenen** und ein Film, der zeigt, wie das Bild entstanden ist.
 - **Farbrad**, Lieblingsfarben, zuletzt benutzte Farben und fertige Farbkästen.
-- **Stift**: Die App wird nur mit dem Stift bedient. Druck wird erkannt, die Stifttaste radiert, die aufgelegte Hand stört nicht. Finger können nur zoomen, indem man zwei auseinander- oder zusammenzieht.
+- **Stift**: Gemalt wird nur mit dem Stift. Druck wird erkannt, die Stifttaste radiert, die aufgelegte Hand stört nicht. Finger bedienen die Menüs, zwei Finger zoomen.
 
 Ordnung:
 

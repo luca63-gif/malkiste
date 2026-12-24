@@ -84,7 +84,6 @@ fun LessonCard(s: DrawState, f: Sticker, modifier: Modifier) {
             androidx.compose.material3.Icon(if (s.guide) Icons.eye else Icons.eyeOff, null, Modifier.size(22.dp))
             Text(if (s.guide) "Hilfslinien an" else "Hilfslinien aus", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
-        BigButton("Andere Figur", { s.save(); s.app.shelf(ShelfKind.LEARN) }, Modifier.fillMaxWidth(), tonal = true)
     }
 }
 

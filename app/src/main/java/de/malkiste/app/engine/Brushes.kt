@@ -24,17 +24,17 @@ import kotlin.math.sin
 
 /** Alle Werkzeuge. [min] und [max] sind Strichbreiten in Bildpunkten. Reihenfolge nicht ändern: sie wird gespeichert. */
 enum class Tool(val label: String, val min: Float, val max: Float) {
-    PENCIL("Bleistift", 4f, 20f),
-    FINELINER("Fineliner", 2.5f, 16f),
-    FELT("Filzstift", 8f, 56f),
-    MARKER("Textmarker", 24f, 120f),
-    BRUSH("Pinsel", 8f, 110f),
-    WATER("Aquarell", 30f, 200f),
-    CRAYON("Wachsmaler", 14f, 80f),
-    CALLIGRAPHY("Kalligrafie", 12f, 80f),
-    SPRAY("Sprühdose", 50f, 280f),
-    RAINBOW("Regenbogen", 8f, 72f),
-    ERASER("Radierer", 14f, 200f),
+    PENCIL("Bleistift", 3f, 60f),
+    FINELINER("Fineliner", 2f, 40f),
+    FELT("Filzstift", 5f, 180f),
+    MARKER("Textmarker", 16f, 280f),
+    BRUSH("Pinsel", 5f, 300f),
+    WATER("Aquarell", 20f, 420f),
+    CRAYON("Wachsmaler", 8f, 240f),
+    CALLIGRAPHY("Kalligrafie", 8f, 220f),
+    SPRAY("Sprühdose", 35f, 560f),
+    RAINBOW("Regenbogen", 5f, 220f),
+    ERASER("Radierer", 10f, 420f),
     BUCKET("Farbeimer", 0f, 0f),
     STICKER("Sticker", 90f, 560f),
     PIPETTE("Pipette", 0f, 0f),
@@ -266,7 +266,7 @@ class StrokeRenderer(private val canvas: Canvas, val op: Op.Stroke, private val 
                 hd.carry = (len + hd.carry) % gap
             }
             Tool.SPRAY -> {
-                val n = if (len == 0f) 30 else ceil(len / size * 190).toInt().coerceAtLeast(3)
+                val n = if (len == 0f) 30 else ceil(len / size * maxOf(190f, size * 1.1f)).toInt().coerceAtLeast(3)
                 repeat(n) {
                     val t = hd.rnd.nextFloat()
                     val a = hd.rnd.nextFloat() * 2 * PI

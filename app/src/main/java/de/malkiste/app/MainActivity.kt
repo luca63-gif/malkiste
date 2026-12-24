@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
@@ -30,6 +31,7 @@ import de.malkiste.app.data.LessonMark
 import de.malkiste.app.data.Picture
 import de.malkiste.app.data.Prefs
 import de.malkiste.app.data.Store
+import de.malkiste.app.data.Updater
 import de.malkiste.app.engine.Art
 import de.malkiste.app.engine.Motif
 import de.malkiste.app.engine.PaintDoc
@@ -67,7 +69,7 @@ sealed class Screen {
     /** Auswahl der Vorlagen. */
     class Shelf(val kind: ShelfKind) : Screen()
     data object Trash : Screen()
-    class Photo(val picture: Bitmap) : Screen()
+    class Photo(val picture: Bitmap, val coloring: Boolean) : Screen()
     class Dots(val state: DotsState) : Screen()
     class Draw(val state: DrawState) : Screen()
     class Numbers(val state: NumbersState) : Screen()
@@ -76,9 +78,14 @@ sealed class Screen {
 class AppState(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     val store = Store(app)
+    val updater = Updater(app, viewModelScope)
     val scope get() = viewModelScope
-    var screen by mutableStateOf<Screen>(Screen.Gallery)
-        private set
+    private var screenS by mutableStateOf<Screen>(Screen.Gallery)
+    var screen: Screen
+        get() = screenS
+        private set(v) { screenS = v; fromLessons = false; PenGate.opened() }
+    /** Aus der Auswahl von „Zeichnen lernen“ geöffnet: Zurück führt wieder dorthin. */
+    private var fromLessons = false
     private var opening = false
     /** Das im Hauptmenü gewählte Album, neue Bilder kommen dort hinein. */
     var album by mutableStateOf<String?>(null)
@@ -111,7 +118,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         screen = Screen.Draw(s)
     }
 
-    fun newLesson(f: Sticker) = newDrawing(name = f.name, lesson = LessonMark(f.id, 0))
+    fun newLesson(f: Sticker) { newDrawing(name = f.name, lesson = LessonMark(f.id, 0)); fromLessons = true }
 
     /** Ausmalbild aus einer Szene oder Figur. Die Linien werden im Hintergrund gezeichnet. */
     fun newColoring(name: String, lines: (Int, Int) -> Bitmap) = scope.launch {
@@ -127,9 +134,10 @@ class AppState(app: Application) : AndroidViewModel(app) {
         if (b == null) failed() else newDrawing(photo = b)
     }
 
-    fun photoNumbers(uri: Uri, failed: () -> Unit) = scope.launch {
+    /** Foto in Felder zerlegen: als Ausmalbild oder zum Malen nach Zahlen. */
+    fun photoFields(uri: Uri, coloring: Boolean, failed: () -> Unit) = scope.launch {
         val b = store.photo(uri, 1600, 1600)
-        if (b == null) failed() else screen = Screen.Photo(b)
+        if (b == null) failed() else screen = Screen.Photo(b, coloring)
     }
 
     fun newNumbers(m: Motif, own: String? = null) {
@@ -159,6 +167,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun shelf(k: ShelfKind) { screen = Screen.Shelf(k) }
     fun trash() { screen = Screen.Trash }
     fun home() { save(); screen = Screen.Gallery }
+    /** Eine Seite zurück. */
+    fun back() { if (fromLessons) { save(); shelf(ShelfKind.LEARN) } else home() }
 
     fun save() = when (val s = screen) {
         is Screen.Draw -> s.state.save()
@@ -190,7 +200,8 @@ class MainActivity : ComponentActivity() {
         app.measure(windowManager)
         savedInstanceState?.getString("open")?.let { if (app.screen == Screen.Gallery) app.reopen(it) }
         setContent {
-            LaunchedEffect(app.screen) { PenGate.opened() }
+            // Auf langsamen Tablets zählt die Ruhezeit erst, wenn die neue Seite wirklich zu sehen ist
+            LaunchedEffect(app.screen) { repeat(2) { withFrameNanos {} }; PenGate.opened() }
             MalkisteTheme(app.prefs.theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Crossfade(app.screen, animationSpec = tween(180), label = "screen") { s ->
@@ -198,7 +209,7 @@ class MainActivity : ComponentActivity() {
                             Screen.Gallery -> GalleryScreen(app)
                             is Screen.Shelf -> ShelfScreen(app, s.kind)
                             Screen.Trash -> TrashScreen(app)
-                            is Screen.Photo -> PhotoScreen(app, s.picture)
+                            is Screen.Photo -> PhotoScreen(app, s.picture, s.coloring)
                             is Screen.Dots -> DotsScreen(s.state)
                             is Screen.Draw -> DrawScreen(s.state)
                             is Screen.Numbers -> NumbersScreen(s.state)
@@ -215,6 +226,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+    override fun onStart() { super.onStart(); app.updater.check() }
     override fun onStop() { super.onStop(); app.save() }
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); app.currentId?.let { outState.putString("open", it) } }
 }

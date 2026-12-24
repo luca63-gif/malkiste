@@ -85,7 +85,7 @@ private const val WHITE = 0xFFFFFFFF.toInt()
 @Composable
 fun DrawScreen(s: DrawState) {
     val cs = MaterialTheme.colorScheme
-    BackHandler { s.app.home() }
+    BackHandler { s.app.back() }
     LaunchedEffect(s.note) { if (s.note != null) { delay(4500); s.note = null } }
     // Automatisch sichern, sobald kurz nichts passiert
     LaunchedEffect(s.doc, s.doc.rev, s.step) { delay(6000); if (!s.doc.drawing && s.floating == null) s.save() }
@@ -153,7 +153,7 @@ private fun Rail(s: DrawState, modifier: Modifier) {
         val slots = maxOf(maxHeight - 24.dp, 540.dp)
         Box(Modifier.fillMaxHeight().width(80.dp).background(cs.surfaceContainer, RoundedCornerShape(40.dp)).clickable(MutableInteractionSource(), null) {})
         Column(Modifier.fillMaxHeight().width(108.dp).clip(railClip).verticalScroll(rememberScrollState()).padding(vertical = 12.dp).height(slots), Arrangement.SpaceBetween) {
-            RoundButton(Icons.back, "Zurück zum Menü", { s.app.home() }, Modifier.padding(start = 16.dp))
+            RoundButton(Icons.back, "Zurück", { s.app.back() }, Modifier.padding(start = 16.dp))
             s.prefs.rail.forEachIndexed { i, t -> PenSlot(t, color, s.tool == t, "Alle Stifte", { s.slot = i; s.overlay = Overlay.PENS }) { y -> s.choose(t); bubble = t to y } }
             Box(Modifier.padding(start = 20.dp).size(40.dp, 2.dp).background(cs.outlineVariant, CircleShape))
             PenSlot(Tool.BUCKET, color, s.tool == Tool.BUCKET, "Alle Füllstile", { s.choose(Tool.BUCKET); s.overlay = Overlay.PATTERNS }) { y -> s.choose(Tool.BUCKET); bubble = Tool.BUCKET to y }
@@ -199,12 +199,12 @@ private fun BottomBar(s: DrawState, modifier: Modifier) {
         AnimatedVisibility(dragging && s.floating == null, enter = fadeIn(), exit = fadeOut()) { SizePreview(s) }
         Row(Modifier.height(80.dp).background(cs.surfaceContainer, CircleShape).clickable(MutableInteractionSource(), null) {}.padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             Row(Modifier.alpha(if (t.max > 0) 1f else .32f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(cs.onSurface, CircleShape))
+                Box(Modifier.size(6.dp).background(cs.onSurface, CircleShape))
                 Slider(
-                    s.prefs.size(t), { s.resize(it) }, Modifier.width(176.dp).semantics { contentDescription = "Größe" }, enabled = t.max > 0, interactionSource = drag,
+                    s.prefs.size(t), { s.resize(it) }, Modifier.width(264.dp).semantics { contentDescription = "Größe" }, enabled = t.max > 0, interactionSource = drag,
                     colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary, inactiveTrackColor = cs.surfaceVariant, disabledThumbColor = cs.outline, disabledActiveTrackColor = cs.outline, disabledInactiveTrackColor = cs.outlineVariant),
                 )
-                Box(Modifier.size(24.dp).background(cs.onSurface, CircleShape))
+                Box(Modifier.size(32.dp).background(cs.onSurface, CircleShape))
             }
             Box(Modifier.size(2.dp, 40.dp).background(cs.outlineVariant))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

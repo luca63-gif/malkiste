@@ -83,7 +83,7 @@ fun BoxScope.ColorPanel(prefs: Prefs, visible: Boolean, onClose: () -> Unit) {
     LaunchedEffect(visible) { if (visible) PenGate.opened() }
     BackHandler(visible, onClose)
     AnimatedVisibility(visible, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(MutableInteractionSource(), null, onClick = onClose))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)).clickable(remember { MutableInteractionSource() }, null) {})
     }
     AnimatedVisibility(visible, Modifier.align(Alignment.Center), fadeIn() + scaleIn(initialScale = .94f), fadeOut() + scaleOut(targetScale = .96f)) { Panel(prefs, onClose) }
 }

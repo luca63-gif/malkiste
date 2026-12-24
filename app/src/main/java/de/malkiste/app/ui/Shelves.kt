@@ -68,7 +68,7 @@ private fun cards(app: AppState, kind: ShelfKind): List<Pair<String, List<Card>>
     ShelfKind.NUMBERS -> listOf(1 to "Leicht", 2 to "Mittel", 3 to "Schwer").map { (l, t) ->
         t to Art.motifs.filter { it.level == l }.map { m -> Card("n/${m.id}", m.name, "${m.regions.size} Felder, ${m.palette.size} Farben", { m.render(640, m.regions.indices.toSet()) }) { app.newNumbers(m) } }
     }
-    ShelfKind.COLOR -> listOf("Szenen" to Art.motifs.map { m -> Card("a/${m.id}", m.name, "Große Szene", { m.render(640, emptySet()) }) { app.newColoring(m.name) { w, h -> m.lineSheet(w, h) } } }) +
+    ShelfKind.COLOR -> listOf("Szenen" to Art.motifs.map { m -> Card("a/${m.id}", m.name, "Große Szene", { m.render(640, emptySet(), true) }) { app.newColoring(m.name) { w, h -> m.lineSheet(w, h) } } }) +
         Art.categories.map { k -> k to Art.stickers.filter { it.cat == k }.map { f -> Card("f/${f.id}", f.name, "Einzelne Figur", { sheet { f.drawLines(it, 240f, 150f, 270f) } }) { app.newColoring(f.name) { w, h -> f.lineSheet(w, h, w * .53f, h * .45f, h * .8f) } } } }
     ShelfKind.LEARN -> Art.categories.map { k -> k to Art.lessons.filter { it.cat == k }.map { f -> Card("l/${f.id}", f.name, "${f.steps.size} Schritte", { sheet { f.draw(it, 240f, 150f, 260f) } }) { app.newLesson(f) } } }.filter { it.second.isNotEmpty() }
     ShelfKind.DOTS -> { var i = 0; Art.riddles.map { (t, l) -> t to l.map { (id, n) -> i++; val f = Art.sticker(id); val d = f.dots(n); Card("p/$id", "Rätsel $i", "${d.size} Punkte", { sheet { drawDots(it, f, d, 0, 0f, .4f, false) } }) { app.newDots(f, n) } } } }
@@ -91,7 +91,7 @@ fun ShelfScreen(app: AppState, kind: ShelfKind) {
     var only by remember(kind) { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<Note?>(null) }
     LaunchedEffect(note) { if (note != null) { delay(3500); note = null } }
-    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) app.photoNumbers(uri) { note = Note("Dieses Foto lässt sich nicht öffnen.") } }
+    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) app.photoFields(uri, kind == ShelfKind.COLOR) { note = Note("Dieses Foto lässt sich nicht öffnen.") } }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Adaptive(240.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 48.dp),
@@ -99,7 +99,7 @@ fun ShelfScreen(app: AppState, kind: ShelfKind) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Header(app, kind.title) { if (kind == ShelfKind.NUMBERS) BigButton("Eigenes Foto", { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, icon = Icons.photo) }
+                    Header(app, kind.title) { if (kind == ShelfKind.NUMBERS || kind == ShelfKind.COLOR) BigButton("Eigenes Foto", { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, icon = Icons.photo) }
                     PillRow(listOf<String?>(null) + groups.map { it.first }, only, { it ?: "Alle" }) { only = it }
                 }
             }
@@ -199,23 +199,23 @@ private fun convert(photo: Bitmap, level: PhotoMotif.Level): Pair<String, Motif>
 }
 
 @Composable
-fun PhotoScreen(app: AppState, photo: Bitmap) {
-    BackHandler { app.shelf(ShelfKind.NUMBERS) }
+fun PhotoScreen(app: AppState, photo: Bitmap, coloring: Boolean) {
+    BackHandler { app.home() }
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 40.dp)) {
-        Header(app, "Dein Foto zum Ausmalen")
+        Header(app, if (coloring) "Dein Foto als Ausmalbild" else "Dein Foto nach Zahlen")
         Text("Such dir aus, wie schwer es sein soll. Das Foto bleibt auf dem Tablet.", Modifier.padding(top = 12.dp, bottom = 32.dp), fontSize = 19.sp, color = cs.onSurfaceVariant)
         Row(Modifier.weight(1f), Arrangement.spacedBy(24.dp)) {
             for (l in PhotoMotif.levels) {
-                val made by produceState<Triple<String, Motif, Bitmap>?>(null) { value = withContext(Dispatchers.Default) { convert(photo, l).let { (s, m) -> Triple(s, m, m.render(800, m.regions.indices.toSet())) } } }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer).clickable(enabled = made != null) { made?.let { app.newNumbers(it.second, it.first) } }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                val made by produceState<Triple<String, Motif, Bitmap>?>(null) { value = withContext(Dispatchers.Default) { convert(photo, l).let { (s, m) -> Triple(s, m, m.render(800, if (coloring) emptySet() else m.regions.indices.toSet())) } } }
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer).clickable(enabled = made != null) { made?.let { if (coloring) app.newColoring(app.store.nextName("Mein Foto")) { w, h -> it.second.lineSheet(w, h) } else app.newNumbers(it.second, it.first) } }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         made?.let { Image(it.third.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: CircularProgressIndicator()
                     }
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(l.label, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Text(made?.let { "${it.second.regions.size} Felder, ${it.second.palette.size} Farben" } ?: "Einen Moment …", fontSize = 16.sp, color = cs.onSurfaceVariant)
+                            Text(made?.let { if (coloring) "${it.second.regions.size} Felder" else "${it.second.regions.size} Felder, ${it.second.palette.size} Farben" } ?: "Einen Moment …", fontSize = 16.sp, color = cs.onSurfaceVariant)
                         }
                         Icon(Icons.next, null, Modifier.size(28.dp), cs.primary)
                     }

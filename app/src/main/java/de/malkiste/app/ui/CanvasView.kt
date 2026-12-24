@@ -283,6 +283,7 @@ class CanvasView(ctx: Context) : View(ctx), ZoomTarget {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val h = host ?: return false
         val d = doc ?: return false
+        if (PenGate.finger(e)) return true // gemalt wird nur mit dem Stift
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 requestUnbufferedDispatch(e)

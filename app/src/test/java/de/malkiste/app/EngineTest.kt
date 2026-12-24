@@ -229,4 +229,11 @@ class EngineTest {
         for (f in m.fields) { var part = 0.0; for (ring in f.path.split("Z")) { val v = Regex("-?[0-9.]+").findAll(ring).map { it.value.toDouble() }.toList(); if (v.size < 6) continue; val n = v.size / 2; for (i in 0 until n) { val j = (i + 1) % n; part += v[2 * i] * v[2 * j + 1] - v[2 * j] * v[2 * i + 1] } }; sum += part / 2 }
         assertEquals(1200.0 * 750, abs(sum), 9000.0)
     }
+
+    @org.junit.Test
+    fun versionsCompareNumberByNumber() {
+        fun n(a: String, b: String) = de.malkiste.app.data.newerVersion(a, b)
+        org.junit.Assert.assertTrue(n("2.10", "2.9") && n("v2.3", "2.2") && n("3", "2.9") && n("2.2.1", "2.2"))
+        org.junit.Assert.assertFalse(n("2.2", "2.2") || n("2.1", "2.2") || n("2.2", "2.2.0") || n("kaputt", "2.2"))
+    }
 }

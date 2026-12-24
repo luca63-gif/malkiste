@@ -209,6 +209,7 @@ class NumbersView(ctx: Context) : View(ctx), ZoomTarget {
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val st = state ?: return false
+        if (PenGate.finger(e)) return true // gemalt wird nur mit dem Stift
         if (!labels) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { PenGate.canvas(); brushing = false; downX = e.x; downY = e.y }

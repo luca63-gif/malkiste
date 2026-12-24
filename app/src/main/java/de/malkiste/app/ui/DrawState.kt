@@ -52,7 +52,10 @@ class DrawState(val app: AppState, val id: String, val name: String, start: Pain
         private set
     override var ruler by mutableStateOf<Ruler?>(null)
         private set
-    var overlay by mutableStateOf(Overlay.NONE)
+    private var overlayS by mutableStateOf(Overlay.NONE)
+    var overlay: Overlay
+        get() = overlayS
+        set(v) { overlayS = v; if (v != Overlay.NONE) PenGate.opened() }
     /** Welcher Platz in der Leiste gerade neu belegt wird. */
     var slot by mutableIntStateOf(0)
     var note by mutableStateOf<Note?>(null)
@@ -174,7 +177,7 @@ class DrawState(val app: AppState, val id: String, val name: String, start: Pain
         val dp = uiDensity(v.width, v.height, v.resources.displayMetrics.density)
         underRail = down && x < 118 * dp
         underTop = down && y < 100 * dp && x > v.width - 260 * dp
-        underBar = down && (y > v.height - 116 * dp && kotlin.math.abs(x - v.width / 2) < 390 * dp || flip != null && y > v.height - 200 * dp && kotlin.math.abs(x - v.width / 2) < 300 * dp)
+        underBar = down && (y > v.height - 116 * dp && kotlin.math.abs(x - v.width / 2) < 440 * dp || flip != null && y > v.height - 200 * dp && kotlin.math.abs(x - v.width / 2) < 300 * dp)
         underCard = down && x < 400 * dp && y < 400 * dp
     }
 
