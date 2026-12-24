@@ -38,7 +38,8 @@ enum class Tool(val label: String, val min: Float, val max: Float) {
     BUCKET("Farbeimer", 0f, 0f),
     STICKER("Sticker", 90f, 560f),
     PIPETTE("Pipette", 0f, 0f),
-    TEXT("Text", 40f, 360f);
+    TEXT("Text", 40f, 360f),
+    SELECT("Auswählen", 0f, 0f);
 
     val isPen get() = this <= RAINBOW
     val draws get() = this <= ERASER

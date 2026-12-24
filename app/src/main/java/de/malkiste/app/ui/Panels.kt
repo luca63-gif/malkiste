@@ -24,6 +24,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,12 +99,12 @@ private fun BoxScope.Popup(visible: Boolean, onClose: () -> Unit, modifier: Modi
 fun BoxScope.PensPopup(s: DrawState, visible: Boolean, onClose: () -> Unit) = Popup(visible, onClose, Modifier.align(Alignment.CenterStart).padding(start = 124.dp)) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
-        Text("Alle Stifte", Modifier.padding(start = 8.dp, bottom = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("Welcher Stift soll hierher?", Modifier.padding(start = 8.dp, bottom = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         for (row in Tool.entries.filter { it.isPen }.chunked(5)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in row) {
                 val on = s.tool == t
                 Column(
-                    Modifier.width(112.dp).clip(RoundedCornerShape(24.dp)).background(if (on) cs.primary else Color.Transparent).clickable { s.choose(t); onClose() }.padding(top = 14.dp, bottom = 12.dp),
+                    Modifier.width(112.dp).clip(RoundedCornerShape(24.dp)).background(if (on) cs.primary else Color.Transparent).clickable { s.swapPen(t); onClose() }.padding(top = 14.dp, bottom = 12.dp),
                     Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
                 ) {
                     PenArt(t, Color(s.prefs.color), Modifier.size(52.dp, 116.dp).clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)))
@@ -136,20 +144,20 @@ fun BoxScope.LayersPopup(s: DrawState, visible: Boolean, onClose: () -> Unit) = 
 private class Tile(val icon: ImageVector, val title: String, val text: String, val on: Boolean = false, val go: () -> Unit)
 
 @Composable
-fun BoxScope.MoreSheet(s: DrawState, visible: Boolean, onClose: () -> Unit, pickPhoto: () -> Unit) = BottomSheet(visible, "Mehr", onClose) {
+fun BoxScope.MoreSheet(s: DrawState, visible: Boolean, onClose: () -> Unit, pickPhoto: () -> Unit) = BottomSheet(visible, "Funktionen", onClose) {
     val dark = LocalDark.current
     val tint = if (dark) listOf(0xFF24456B, 0xFF5C4712, 0xFF63313A, 0xFF1F5040) else listOf(0xFFD9E5FF, 0xFFFFE7A8, 0xFFFFD9DC, 0xFFC9F0DB)
     val p = s.prefs
     val tiles = listOf(
         Tile(Icons.mirror, "Spiegeln", if (s.symmetry == Symmetry.OFF) "Malt auf beiden Seiten gleichzeitig" else "An: ${s.symmetry.label}", s.symmetry != Symmetry.OFF) { s.overlay = Overlay.SYMMETRY },
-        Tile(Icons.shapes, "Glatte Formen", if (p.snapping) "An: kurz still halten, dann wird der Kreis rund" else "Aus: Striche bleiben, wie sie sind", p.snapping) { p.snapping = !p.snapping },
-        Tile(Icons.sticker, "Sticker", "Sterne, Herzen und Tiere aufkleben") { s.overlay = Overlay.STICKERS },
+        Tile(Icons.shapes, "Glatte Formen", if (p.snapping) "An: am Ende still halten, dann wird die Form sauber" else "Aus: Striche bleiben, wie sie sind", p.snapping) { p.snapping = !p.snapping },
+        Tile(Icons.sticker, "Sticker", "Aufkleben, antippen und verändern") { s.overlay = Overlay.STICKERS },
         Tile(Icons.photo, "Foto abpausen", "Foto blass unterlegen und nachmalen", s.doc.photo != null) { if (s.doc.photo == null) { onClose(); pickPhoto() } else s.overlay = Overlay.PHOTO },
-        Tile(Icons.layers, "Ebenen", "Malen, ohne das Bild darunter zu ändern") { s.overlay = Overlay.LAYERS },
-        Tile(Icons.pipette, "Pipette", "Eine Farbe direkt aus dem Bild nehmen") { s.special = Tool.PIPETTE; onClose() },
-        Tile(Icons.pattern, "Muster füllen", if (p.pattern == FillPattern.SOLID) "Farbeimer mit Punkten und Streifen" else "An: ${p.pattern.label}", p.pattern != FillPattern.SOLID) { s.overlay = Overlay.PATTERNS },
+        Tile(Icons.pipette, "Pipette", "Eine Farbe direkt aus dem Bild nehmen") { s.use(Tool.PIPETTE); onClose() },
+        Tile(Icons.lasso, "Auswählen", "Umkreisen, dann schieben, drehen oder kopieren") { s.use(Tool.SELECT); onClose() },
+        Tile(Icons.ruler, "Lineal", if (s.ruler == null) "Gerade Linien an der Kante" else "An: liegt auf dem Blatt", s.ruler != null) { s.toggleRuler(); onClose() },
         Tile(Icons.play, "Film ansehen", "Zeigt, wie das Bild entstanden ist") { if (s.doc.ops.isEmpty()) { s.note = Note("Male erst etwas, dann gibt es einen Film."); onClose() } else s.overlay = Overlay.FILM },
-        Tile(Icons.paper, "Papier", "Weiß, bunt, schwarz, kariert oder liniert", s.doc.paper != Paper.WHITE) { s.overlay = Overlay.PAPER },
+        Tile(Icons.paper, "Papier", "Bunt, liniert, Comic, Weltraum und mehr", s.doc.paper != Paper.WHITE) { s.overlay = Overlay.PAPER },
         Tile(Icons.text, "Text", "Wörter ins Bild schreiben") { s.overlay = Overlay.TEXT },
         Tile(Icons.stylus, "Nur Stift", if (p.stylusOnly) "An: Finger und Hand malen nicht mit" else "Aus: Finger malen auch", p.stylusOnly) { p.stylusOnly = !p.stylusOnly; p.stylusKnown = true },
         Tile(Icons.share, "Teilen", "Als Bild speichern oder verschicken") { s.overlay = Overlay.SHARE },
@@ -197,32 +205,37 @@ fun BoxScope.ToolDialogs(s: DrawState, close: () -> Unit, pickPhoto: () -> Unit)
             }
         }
     }
-    Dialog(o == Overlay.PAPER, "Papier", close, 640.dp) {
-        for (row in Paper.entries.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (p in row) Choice(p.label, s.doc.paper == p, { s.usePaper(p); close() }, Modifier.weight(1f)) {
-                androidx.compose.foundation.Canvas(Modifier.size(104.dp, 72.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))) {
-                    drawIntoCanvas { it.nativeCanvas.scale(.6f, .6f); p.draw(it.nativeCanvas, android.graphics.Rect(0, 0, (size.width / .6f).toInt() + 1, (size.height / .6f).toInt() + 1)) }
+    PaperDialog(o == Overlay.PAPER, "Papier", s.doc.paper, close) { s.usePaper(it); close() }
+    Dialog(o == Overlay.PATTERNS, "Wie soll der Farbeimer füllen?", close, 1000.dp) {
+        LazyVerticalGrid(GridCells.Fixed(6), Modifier.height(520.dp).clip(RoundedCornerShape(24.dp)), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(FillPattern.entries) { p ->
+                Choice(p.label, s.prefs.pattern == p, { s.prefs.pattern = p; s.choose(Tool.BUCKET); close() }, Modifier) {
+                    val pic = remember(p, s.prefs.color) {
+                        val c = s.prefs.color; val light = FillPattern.light(c)
+                        Bitmap.createBitmap(IntArray(200 * 120) { if (p == FillPattern.SOLID) c else p.color(it % 200, it / 200, c, light, 0, 0, 200, 120) }, 200, 120, Bitmap.Config.ARGB_8888).asImageBitmap()
+                    }
+                    Image(pic, null, Modifier.size(124.dp, 74.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp)))
                 }
             }
         }
     }
-    Dialog(o == Overlay.PATTERNS, "Muster für den Farbeimer", close, 640.dp) {
-        for (row in FillPattern.entries.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (p in row) Choice(p.label, s.prefs.pattern == p, { s.prefs.pattern = p; s.choose(Tool.BUCKET); close() }, Modifier.weight(1f)) {
-                val pic = remember(p, s.prefs.color) {
-                    val light = FillPattern.light(s.prefs.color)
-                    Bitmap.createBitmap(IntArray(200 * 120) { if (p.strong(it % 200, it / 200)) s.prefs.color else light }, 200, 120, Bitmap.Config.ARGB_8888).asImageBitmap()
-                }
-                Image(pic, null, Modifier.size(128.dp, 76.dp).clip(RoundedCornerShape(12.dp)))
+    Dialog(o == Overlay.STICKERS, "Sticker", close, 980.dp) {
+        var cat by remember { mutableStateOf(Art.sticker(s.sticker).cat) }
+        PillRow(Art.categories, cat, { it }) { cat = it }
+        LazyVerticalGrid(GridCells.Fixed(8), Modifier.height(400.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Art.stickers.filter { it.cat == cat }, key = { it.id }) { st ->
+                Box(
+                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(if (s.special == Tool.STICKER && s.sticker == st.id) cs.primaryContainer else cs.surfaceContainer)
+                        .clickable { s.sticker = st.id; s.use(Tool.STICKER); close() }.semantics { contentDescription = st.name }.padding(10.dp),
+                ) { StickerArt(st, Modifier.fillMaxSize()) }
             }
         }
     }
-    Dialog(o == Overlay.STICKERS, "Sticker", close, 860.dp) {
-        for (row in Art.stickers.chunked(8)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (st in row) Box(
-                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(if (s.special == Tool.STICKER && s.sticker == st.id) cs.primaryContainer else cs.surfaceContainer)
-                    .clickable { s.sticker = st.id; s.placing = null; s.special = Tool.STICKER; close() }.semantics { contentDescription = st.name }.padding(10.dp),
-            ) { StickerArt(st, Modifier.fillMaxSize()) }
+    Dialog(o == Overlay.PAGE_DELETE, "Blatt löschen?", close, 480.dp) {
+        Text("Dieses Blatt ist danach für immer weg. Die anderen Blätter bleiben.", fontSize = 18.sp, lineHeight = 26.sp)
+        Row(Modifier.align(Alignment.End), Arrangement.spacedBy(12.dp)) {
+            BigButton("Behalten", close, tonal = true)
+            BigButton("Löschen", { close(); s.removePage() }, danger = true)
         }
     }
     Dialog(o == Overlay.TEXT, "Was soll im Bild stehen?", close, 600.dp) {
@@ -258,6 +271,23 @@ fun ShareRows(app: de.malkiste.app.AppState, name: () -> String, picture: () -> 
     })
 }
 
+/** Papierauswahl, vor einem neuen Blatt und im Funktionsmenü. */
+@Composable
+fun BoxScope.PaperDialog(visible: Boolean, title: String, now: Paper?, onClose: () -> Unit, onPick: (Paper) -> Unit) = Dialog(visible, title, onClose, 1000.dp) {
+    val cs = MaterialTheme.colorScheme
+    LazyVerticalGrid(GridCells.Fixed(6), Modifier.height(540.dp).clip(RoundedCornerShape(24.dp)), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (g in Paper.entries.map { it.group }.distinct()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Text(g, Modifier.padding(start = 8.dp, top = 6.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
+            items(Paper.entries.filter { it.group == g }) { p ->
+                Choice(p.label, now == p, { onPick(p) }, Modifier) {
+                    val pic by produceState<ImageBitmap?>(null) { value = withContext(Dispatchers.Default) { p.preview(248, 155) }.asImageBitmap() }
+                    Box(Modifier.size(124.dp, 78.dp).clip(RoundedCornerShape(12.dp)).background(Color(p.color)).border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))) { pic?.let { Image(it, null, Modifier.fillMaxSize()) } }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Choice(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier, art: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -275,8 +305,7 @@ fun BoxScope.Film(s: DrawState, onClose: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     val film = remember(run) {
         PaintDoc(s.doc.w, s.doc.h, undoable = false).apply {
-            start(s.doc.base?.let { listOf(it.copy(Bitmap.Config.ARGB_8888, true)) } ?: emptyList())
-            changePaper(s.doc.paper)
+            prepare(s.doc)
         }
     }
     BackHandler { onClose() }
@@ -288,7 +317,9 @@ fun BoxScope.Film(s: DrawState, onClose: () -> Unit) {
         suspend fun frames(n: Int) = repeat(n) { withFrameNanos { } }
         progress = 0f
         frames(20)
-        for (op in ops) {
+        val skip = PaintDoc.lifted(ops)
+        for ((n, op) in ops.withIndex()) {
+            if (n in skip || op is Op.Lift) { seen += 30; continue }
             when (op) {
                 is Op.Stroke -> {
                     film.begin(Op.Stroke(op.layer, op.tool, op.color, op.size, op.symmetry, op.seed))
@@ -298,12 +329,7 @@ fun BoxScope.Film(s: DrawState, onClose: () -> Unit) {
                     }
                     film.end()
                 }
-                is Op.Fill -> film.fill(op)
-                is Op.Stamp -> film.stamp(op)
-                is Op.Text -> film.text(op)
-                is Op.Clear -> { film.active = op.layer; film.clear() }
-                is Op.AddLayer -> { film.active = op.index - 1; film.addLayer() }
-                is Op.RemoveLayer -> film.removeLayer(op.index)
+                else -> film.play(op)
             }
             if (op !is Op.Stroke) { seen += 30; progress = seen / total.toFloat(); frames(12) }
         }

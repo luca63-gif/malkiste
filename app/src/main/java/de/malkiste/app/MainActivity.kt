@@ -24,21 +24,32 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.malkiste.app.data.LessonMark
 import de.malkiste.app.data.Picture
 import de.malkiste.app.data.Prefs
 import de.malkiste.app.data.Store
 import de.malkiste.app.engine.Art
 import de.malkiste.app.engine.Motif
 import de.malkiste.app.engine.PaintDoc
+import de.malkiste.app.engine.Paper
+import de.malkiste.app.engine.Sticker
 import de.malkiste.app.ui.DrawScreen
 import de.malkiste.app.ui.DrawState
 import de.malkiste.app.ui.GalleryScreen
 import de.malkiste.app.ui.MalkisteTheme
-import de.malkiste.app.ui.MotifScreen
+import de.malkiste.app.ui.DotsScreen
+import de.malkiste.app.ui.DotsState
+import de.malkiste.app.ui.Flip
+import de.malkiste.app.ui.PhotoScreen
+import de.malkiste.app.ui.ShelfKind
+import de.malkiste.app.ui.ShelfScreen
+import de.malkiste.app.ui.TrashScreen
 import de.malkiste.app.ui.NumbersScreen
 import de.malkiste.app.ui.NumbersState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class App : Application() {
     override fun onCreate() {
@@ -50,7 +61,11 @@ class App : Application() {
 
 sealed class Screen {
     data object Gallery : Screen()
-    data object Motifs : Screen()
+    /** Auswahl der Vorlagen. */
+    class Shelf(val kind: ShelfKind) : Screen()
+    data object Trash : Screen()
+    class Photo(val picture: Bitmap) : Screen()
+    class Dots(val state: DotsState) : Screen()
     class Draw(val state: DrawState) : Screen()
     class Numbers(val state: NumbersState) : Screen()
 }
@@ -62,6 +77,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf<Screen>(Screen.Gallery)
         private set
     private var opening = false
+    /** Das im Hauptmenü gewählte Album, neue Bilder kommen dort hinein. */
+    var album by mutableStateOf<String?>(null)
 
     /** Blattgröße: genau der Bildschirm im Querformat, damit das Blatt ihn ganz ausfüllt. */
     private var sheet = 1920 to 1200
@@ -72,7 +89,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         sheet = (l * k).toInt() to (s * k).toInt()
     }
 
-    fun newDrawing(photo: Bitmap? = null, start: Bitmap? = null, name: String? = null) {
+    fun newDrawing(photo: Bitmap? = null, start: Bitmap? = null, name: String? = null, paper: Paper = Paper.WHITE, lines: Bitmap? = null, lesson: LessonMark? = null, flip: Boolean = false) {
         val doc = PaintDoc(sheet.first, sheet.second)
         if (start == null) doc.start(emptyList())
         else {
@@ -84,7 +101,22 @@ class AppState(app: Application) : AndroidViewModel(app) {
             doc.start(listOf(b))
         }
         if (photo != null) doc.changePhoto(photo)
-        screen = Screen.Draw(DrawState(this, store.newId(), name ?: store.nextName(), doc))
+        if (lines != null) doc.changeLines(lines)
+        doc.changePaper(paper)
+        val s = DrawState(this, store.newId(), name ?: store.nextName(if (flip) "Daumenkino" else "Bild"), doc, if (flip) Flip(listOf(store.newId()), 6) else null, lesson)
+        s.fitColor(paper)
+        screen = Screen.Draw(s)
+    }
+
+    fun newLesson(f: Sticker) = newDrawing(name = f.name, lesson = LessonMark(f.id, 0))
+
+    /** Ausmalbild aus einer Szene oder Figur. Die Linien werden im Hintergrund gezeichnet. */
+    fun newColoring(name: String, lines: (Int, Int) -> Bitmap) = scope.launch {
+        if (opening) return@launch
+        opening = true
+        val b = withContext(Dispatchers.Default) { lines(sheet.first, sheet.second) }
+        opening = false
+        newDrawing(lines = b, name = name)
     }
 
     fun newFromPhoto(uri: Uri, failed: () -> Unit) = scope.launch {
@@ -92,30 +124,47 @@ class AppState(app: Application) : AndroidViewModel(app) {
         if (b == null) failed() else newDrawing(photo = b)
     }
 
-    fun newNumbers(m: Motif) { screen = Screen.Numbers(NumbersState(this, Picture(store.newId(), m.name, System.currentTimeMillis(), m.id, emptySet(), m.regions.size), m)) }
+    fun photoNumbers(uri: Uri, failed: () -> Unit) = scope.launch {
+        val b = store.photo(uri, 1600, 1600)
+        if (b == null) failed() else screen = Screen.Photo(b)
+    }
+
+    fun newNumbers(m: Motif, own: String? = null) {
+        val name = if (own == null) m.name else store.nextName("Mein Foto")
+        screen = Screen.Numbers(NumbersState(this, Picture(store.newId(), name, System.currentTimeMillis(), if (own == null) m.id else Picture.OWN, emptySet(), m.regions.size, album), m, own))
+    }
+
+    fun newDots(f: Sticker, count: Int) {
+        val dots = f.dots(count)
+        screen = Screen.Dots(DotsState(this, Picture(store.newId(), store.nextName("Rätsel"), System.currentTimeMillis(), Picture.DOTS + f.id + ":" + count, emptySet(), dots.size, album), f, dots))
+    }
 
     fun open(p: Picture, failed: () -> Unit = {}) {
-        val m = p.motif?.let(Art::motif)
-        if (m != null) { screen = Screen.Numbers(NumbersState(this, p, m)); return }
         if (opening) return
+        val r = p.riddle?.split(":")
+        if (r != null) { val f = Art.sticker(r[0]); screen = Screen.Dots(DotsState(this, p, f, f.dots(r[1].toInt()))); return }
         opening = true
         scope.launch {
-            val doc = store.load(p.id)
+            val next: Screen? = if (p.motif != null) store.motif(p)?.let { Screen.Numbers(NumbersState(this@AppState, p, it)) }
+            else if (p.flip) store.pages(p.id)?.let { pg -> store.load(p.id, pg.ids.first())?.let { Screen.Draw(DrawState(this@AppState, p.id, p.name, it, Flip(pg.ids, pg.speed))) } }
+            else store.load(p.id)?.let { Screen.Draw(DrawState(this@AppState, p.id, p.name, it, null, store.lesson(p.id))) }
             opening = false
-            if (doc == null) failed() else screen = Screen.Draw(DrawState(this@AppState, p.id, p.name, doc))
+            if (next == null) failed() else screen = next
         }
     }
 
-    fun motifs() { screen = Screen.Motifs }
+    fun shelf(k: ShelfKind) { screen = Screen.Shelf(k) }
+    fun trash() { screen = Screen.Trash }
     fun home() { save(); screen = Screen.Gallery }
 
     fun save() = when (val s = screen) {
         is Screen.Draw -> s.state.save()
         is Screen.Numbers -> s.state.save()
+        is Screen.Dots -> s.state.save()
         else -> Unit
     }
 
-    val currentId get() = when (val s = screen) { is Screen.Draw -> s.state.id; is Screen.Numbers -> s.state.picture.id; else -> null }
+    val currentId get() = when (val s = screen) { is Screen.Draw -> s.state.id; is Screen.Numbers -> s.state.picture.id; is Screen.Dots -> s.state.picture.id; else -> null }
 
     /** Nach einem Neustart durch das System wieder beim offenen Bild landen. */
     fun reopen(id: String) = scope.launch {
@@ -139,7 +188,10 @@ class MainActivity : ComponentActivity() {
                     Crossfade(app.screen, animationSpec = tween(180), label = "screen") { s ->
                         when (s) {
                             Screen.Gallery -> GalleryScreen(app)
-                            Screen.Motifs -> MotifScreen(app)
+                            is Screen.Shelf -> ShelfScreen(app, s.kind)
+                            Screen.Trash -> TrashScreen(app)
+                            is Screen.Photo -> PhotoScreen(app, s.picture)
+                            is Screen.Dots -> DotsScreen(s.state)
                             is Screen.Draw -> DrawScreen(s.state)
                             is Screen.Numbers -> NumbersScreen(s.state)
                         }

@@ -72,7 +72,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
-class NumbersState(val app: AppState, start: Picture, val motif: Motif) {
+class NumbersState(val app: AppState, start: Picture, val motif: Motif, private var own: String? = null) {
     var picture by mutableStateOf(start)
         private set
     val filled get() = picture.filled
@@ -81,7 +81,7 @@ class NumbersState(val app: AppState, start: Picture, val motif: Motif) {
     var note by mutableStateOf<Note?>(null)
     var party by mutableStateOf(false)
     var ready by mutableStateOf(false)
-    private var dirty = false
+    private var dirty = own != null // ein eigenes Foto wird sofort aufgehoben
     val prefs = app.prefs
 
     fun open(n: Int) = motif.regions.indices.count { motif.regions[it].n == n && it !in filled }
@@ -98,7 +98,7 @@ class NumbersState(val app: AppState, start: Picture, val motif: Motif) {
 
     fun reset() { picture = picture.copy(filled = emptySet(), modified = System.currentTimeMillis()); number = 1; dirty = true }
 
-    fun save() { if (dirty) { dirty = false; app.store.saveNumbers(picture.copy(name = app.store.find(picture.id)?.name ?: picture.name), motif) } }
+    fun save() { if (dirty) { dirty = false; val done = filled; app.store.saveNumbers(picture.copy(name = app.store.find(picture.id)?.name ?: picture.name, album = app.store.find(picture.id)?.album ?: picture.album), own) { motif.render(640, done) }; own = null } }
 }
 
 /** Zeigt das Motiv, nimmt Tippen, Wischen und Zoomen entgegen. */
@@ -263,6 +263,7 @@ fun NumbersScreen(s: NumbersState) {
     var view by remember { mutableStateOf<NumbersView?>(null) }
     var ask by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
+    val name = s.app.store.find(s.picture.id)?.name ?: s.picture.name
     BackHandler { s.app.home() }
     LaunchedEffect(s) { withContext(Dispatchers.Default) { m.hit }; s.ready = true }
     LaunchedEffect(s.note) { if (s.note != null) { delay(2600); s.note = null } }
@@ -277,7 +278,7 @@ fun NumbersScreen(s: NumbersState) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) {
                 Row(Modifier.height(64.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     RoundButton(Icons.back, "Zurück zum Menü", { s.app.home() }, size = 56.dp, color = cs.surfaceContainer)
-                    Text(m.name, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                    Text(name, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                     Box(Modifier.weight(1f).height(16.dp).clip(CircleShape).background(cs.surfaceVariant)) {
                         val p by animateFloatAsState(s.filled.size / m.regions.size.toFloat(), label = "progress")
                         Box(Modifier.fillMaxWidth(p).fillMaxHeight().background(cs.primary, CircleShape))
@@ -295,8 +296,8 @@ fun NumbersScreen(s: NumbersState) {
         NoteBar(s.note, 40.dp)
         Dialog(s.party, "Geschafft!", { s.party = false }, 560.dp) {
             Text("Alle ${m.regions.size} Felder sind ausgemalt. Super gemacht!", fontSize = 19.sp, lineHeight = 27.sp)
-            ActionRow(Icons.pencil, "Mit Stiften weitermalen", { s.party = false; s.save(); s.app.newDrawing(start = m.render(2000, s.filled), name = m.name) })
-            ActionRow(Icons.numbers, "Neues Motiv aussuchen", { s.party = false; s.save(); s.app.motifs() })
+            ActionRow(Icons.pencil, "Mit Stiften weitermalen", { s.party = false; s.save(); s.app.newDrawing(start = m.render(2000, s.filled), name = name) })
+            ActionRow(Icons.numbers, "Neues Motiv aussuchen", { s.party = false; s.save(); s.app.shelf(ShelfKind.NUMBERS) })
             ActionRow(Icons.share, "Teilen", { s.party = false; share = true })
         }
         Dialog(ask, "Neu anfangen?", { ask = false }, 480.dp) {
@@ -308,7 +309,7 @@ fun NumbersScreen(s: NumbersState) {
         }
         if (s.party) Confetti()
         val ctx = LocalContext.current
-        Dialog(share, "Teilen", { share = false }, 480.dp) { ShareRows(s.app, { m.name }, { m.render(2400, s.filled) }, ctx, { s.note = it }) { share = false } }
+        Dialog(share, "Teilen", { share = false }, 480.dp) { ShareRows(s.app, { name }, { m.render(2400, s.filled) }, ctx, { s.note = it }) { share = false } }
     }
 }
 
@@ -328,7 +329,7 @@ private fun NumberDot(s: NumbersState, n: Int) {
 }
 
 @Composable
-private fun BoxScope.Confetti() {
+fun BoxScope.Confetti() {
     class Bit(val x: Float, val delay: Float, val speed: Float, val sway: Float, val spin: Float, val color: Color, val w: Float)
     val bits = remember {
         val colors = listOf(0xFFF2545B, 0xFFFFC83D, 0xFF4BB58B, 0xFF4C7DF0, 0xFF7A5AF0, 0xFFF277A8).map { Color(it) }

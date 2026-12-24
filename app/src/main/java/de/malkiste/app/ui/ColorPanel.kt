@@ -132,6 +132,10 @@ private fun Panel(prefs: Prefs, onClose: () -> Unit) {
                         }
                     }
                 }
+                if (prefs.recent.isNotEmpty()) Row(Modifier.fillMaxWidth().background(cs.surfaceContainerLowest, RoundedCornerShape(28.dp)).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zuletzt", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    for ((i, c) in prefs.recent.withIndex()) Swatch(Color(c), "Zuletzt ${i + 1}", c == prefs.color, 38.dp) { take(c) }
+                }
                 Column(Modifier.fillMaxWidth().background(cs.surfaceContainerLowest, RoundedCornerShape(28.dp)).padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.spacedBy(4.dp)) {
                     Text("Fertige Farbkästen", Modifier.padding(bottom = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     for ((name, l) in boxes) Row(verticalAlignment = Alignment.CenterVertically) {

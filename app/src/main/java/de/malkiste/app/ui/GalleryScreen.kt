@@ -6,7 +6,13 @@ import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -76,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.malkiste.app.AppState
+import de.malkiste.app.data.Album
 import de.malkiste.app.data.Picture
 import de.malkiste.app.data.ThemeMode
 import de.malkiste.app.engine.Art
@@ -91,9 +98,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val thumbs = object : LruCache<String, Bitmap>(40 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
+internal val thumbs = object : LruCache<String, Bitmap>(40 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
 
 private fun caption(p: Picture): String {
+    if (p.flip) return if (p.total == 1) "Daumenkino, 1 Blatt" else "Daumenkino, ${p.total} Blätter"
+    if (p.riddle != null) return if (p.filled.size == p.total) "Punkte verbunden" else "Punkte, ${p.filled.size} von ${p.total}"
     if (p.motif != null) return if (p.filled.size == p.total) "Nach Zahlen, fertig" else "Nach Zahlen, ${p.filled.size} von ${p.total}"
     val d = Instant.ofEpochMilli(p.modified).atZone(ZoneId.systemDefault()).toLocalDate()
     return when (val n = ChronoUnit.DAYS.between(d, LocalDate.now())) {
@@ -116,8 +125,15 @@ fun GalleryScreen(app: AppState) {
     var chosen by remember { mutableStateOf<Picture?>(null) }
     var note by remember { mutableStateOf<Note?>(null) }
     LaunchedEffect(note) { if (note != null) { delay(3500); note = null } }
+    var paper by remember { mutableStateOf(false) }
+    var newAlbum by remember { mutableStateOf(false) }
+    var editAlbum by remember { mutableStateOf<Album?>(null) }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) app.newFromPhoto(uri) { note = Note("Dieses Foto lässt sich nicht öffnen.") } }
-    val list = app.store.pictures
+    val albums = app.store.albums
+    val album = albums.firstOrNull { it.id == app.album }
+    LaunchedEffect(albums) { if (app.store.pictures != null && album == null) app.album = null }
+    BackHandler(album != null) { app.album = null }
+    val list = app.store.pictures?.filter { album == null || it.album == album.id }
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
@@ -126,9 +142,15 @@ fun GalleryScreen(app: AppState) {
             horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Meine Bilder", Modifier.weight(1f), fontSize = 40.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
-                    RoundButton(Icons.tune, "Einstellungen", { settings = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(album?.name ?: "Meine Bilder", Modifier.weight(1f), fontSize = 40.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RoundButton(Icons.trash, "Papierkorb", { app.trash() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        RoundButton(Icons.tune, "Einstellungen", { settings = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    PillRow(listOf<Album?>(null) + albums, album, { it?.name ?: "Alle" }, icon = { if (it == null) null else Icons.folder }, onHold = { if (it != null) editAlbum = it }, last = {
+                        RoundButton(Icons.plus, "Neues Album", { newAlbum = true }, color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                    }) { app.album = it?.id }
                 }
             }
             items(list.orEmpty(), key = { it.id }) { p ->
@@ -147,15 +169,19 @@ fun GalleryScreen(app: AppState) {
         if (list != null && list.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             StickerArt(Art.sticker("schmetterling"), Modifier.size(200.dp))
             Spacer(Modifier.height(20.dp))
-            Text("Noch keine Bilder", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (album == null) "Noch keine Bilder" else "Dieses Album ist noch leer", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             Text("Tippe unten rechts auf das Plus.", Modifier.padding(top = 6.dp), fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         BackHandler(menu) { menu = false }
         if (menu) Box(Modifier.fillMaxSize().clickable(MutableInteractionSource(), null) { menu = false })
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 40.dp), Arrangement.spacedBy(12.dp), Alignment.End) {
-            MenuPill(menu, 2, Icons.pencil, "Leeres Blatt") { menu = false; app.newDrawing() }
-            MenuPill(menu, 1, Icons.numbers, "Malen nach Zahlen") { menu = false; app.motifs() }
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 40.dp), Arrangement.spacedBy(10.dp), Alignment.End) {
+            MenuPill(menu, 6, Icons.pencil, "Leeres Blatt") { menu = false; paper = true }
+            MenuPill(menu, 5, Icons.learn, "Zeichnen lernen") { menu = false; app.shelf(ShelfKind.LEARN) }
+            MenuPill(menu, 4, Icons.numbers, "Malen nach Zahlen") { menu = false; app.shelf(ShelfKind.NUMBERS) }
+            MenuPill(menu, 3, Icons.palette, "Ausmalbild") { menu = false; app.shelf(ShelfKind.COLOR) }
+            MenuPill(menu, 2, Icons.dots, "Punkte verbinden") { menu = false; app.shelf(ShelfKind.DOTS) }
+            MenuPill(menu, 1, Icons.film, "Daumenkino") { menu = false; app.newDrawing(flip = true) }
             MenuPill(menu, 0, Icons.photo, "Foto abpausen") { menu = false; pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
             val turn by animateFloatAsState(if (menu) 45f else 0f, label = "plus")
             Box(
@@ -165,7 +191,10 @@ fun GalleryScreen(app: AppState) {
         }
 
         NoteBar(note, 40.dp)
-        SettingsDialog(app, settings) { settings = false }
+        SettingsDialog(app, settings, { note = it }) { settings = false }
+        PaperDialog(paper, "Welches Papier möchtest du?", null, { paper = false }) { paper = false; app.newDrawing(paper = it) }
+        Dialog(newAlbum, "Neues Album", { newAlbum = false }, 480.dp) { NameField("", "Anlegen") { app.album = app.store.addAlbum(it).id; newAlbum = false } }
+        AlbumDialog(app, editAlbum) { editAlbum = null }
         PictureDialog(app, chosen, { note = it }) { chosen = null }
     }
 }
@@ -188,7 +217,7 @@ fun Thumb(app: AppState, p: Picture, modifier: Modifier) {
 private fun MenuPill(open: Boolean, order: Int, icon: ImageVector, text: String, onClick: () -> Unit) {
     AnimatedVisibility(open, enter = fadeIn(tween(160, order * 45)) + slideInVertically(tween(220, order * 45)) { it / 2 }, exit = fadeOut(tween(100)) + slideOutVertically(tween(120)) { it / 3 }) {
         Row(
-            Modifier.height(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).padding(start = 22.dp, end = 28.dp),
+            Modifier.height(60.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).padding(start = 22.dp, end = 28.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -198,7 +227,14 @@ private fun MenuPill(open: Boolean, order: Int, icon: ImageVector, text: String,
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SettingsDialog(app: AppState, visible: Boolean, onClose: () -> Unit) = Dialog(visible, "Einstellungen", onClose, 600.dp) {
+private fun androidx.compose.foundation.layout.BoxScope.SettingsDialog(app: AppState, visible: Boolean, say: (Note) -> Unit, onClose: () -> Unit) {
+    val save = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
+        if (uri != null) app.scope.launch { say(Note("Wird gesichert …")); val n = app.store.backup(uri); say(Note(if (n == null) "Sichern hat nicht geklappt." else if (n == 1) "Ein Bild gesichert." else "$n Bilder gesichert.")) }
+    }
+    val load = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri != null) app.scope.launch { say(Note("Wird zurückgeholt …")); val n = app.store.restoreBackup(uri); say(Note(if (n == null) "Das ist keine Sicherung von Malkiste." else if (n == 0) "Alle Bilder sind schon da." else if (n == 1) "Ein Bild zurückgeholt." else "$n Bilder zurückgeholt.")) }
+    }
+    Dialog(visible, "Einstellungen", onClose, 620.dp) {
     val prefs = app.prefs
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Aussehen", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -209,8 +245,30 @@ private fun androidx.compose.foundation.layout.BoxScope.SettingsDialog(app: AppS
         }
     }
     SwitchRow("Nur Stift", "Finger und Hand malen nicht mit.", prefs.stylusOnly) { prefs.stylusOnly = it; prefs.stylusKnown = true }
-    SwitchRow("Glatte Formen", "Stift am Ende kurz still halten, dann wird der Kreis rund.", prefs.snapping) { prefs.snapping = it }
-    Text("Tipp: Halte im Menü ein Bild lange gedrückt, um es umzubenennen, zu kopieren oder zu löschen.", fontSize = 16.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SwitchRow("Glatte Formen", "Stift am Ende still halten, dann wird aus dem Strich eine saubere Form.", prefs.snapping) { prefs.snapping = it }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Sicherung", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        ActionRow(Icons.box, "Alle Bilder in eine Datei sichern", { onClose(); save.launch("Malkiste-Sicherung-${LocalDate.now()}.zip") })
+        ActionRow(Icons.restore, "Sicherung zurückholen", { onClose(); load.launch(arrayOf("application/zip", "application/octet-stream")) })
+    }
+    Text("Tipp: Halte ein Bild oder ein Album lange gedrückt, um es zu ändern.", fontSize = 16.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AlbumDialog(app: AppState, album: Album?, onClose: () -> Unit) {
+    var last by remember { mutableStateOf<Album?>(null) }
+    var rename by remember { mutableStateOf(false) }
+    LaunchedEffect(album) { if (album != null) { last = album; rename = false } }
+    val a = album ?: last ?: return
+    Dialog(album != null, if (rename) "Neuer Name" else a.name, onClose, 480.dp) {
+        if (rename) NameField(a.name, "Speichern") { app.store.renameAlbum(a, it); onClose() }
+        else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionRow(Icons.pencil, "Umbenennen", { rename = true })
+            ActionRow(Icons.trash, "Album auflösen", { app.store.removeAlbum(a); onClose() }, MaterialTheme.colorScheme.error)
+            Text("Die Bilder darin bleiben erhalten.", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -227,72 +285,24 @@ private fun SwitchRow(title: String, text: String, on: Boolean, set: (Boolean) -
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.PictureDialog(app: AppState, picture: Picture?, say: (Note) -> Unit, onClose: () -> Unit) {
     var last by remember { mutableStateOf<Picture?>(null) }
-    var step by remember { mutableStateOf(0) } // 0 Auswahl, 1 Umbenennen, 2 Löschen
+    var step by remember { mutableStateOf(0) } // 0 Auswahl, 1 Umbenennen, 2 Album, 3 neues Album
     LaunchedEffect(picture) { if (picture != null) { last = picture; step = 0 } }
     val p = picture ?: last ?: return
-    Dialog(picture != null, when (step) { 1 -> "Neuer Name"; 2 -> "Bild löschen?"; else -> p.name }, onClose, 480.dp) {
+    Dialog(picture != null, when (step) { 1 -> "Neuer Name"; 2 -> "In welches Album?"; 3 -> "Neues Album"; else -> p.name }, onClose, 480.dp) {
         when (step) {
             0 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionRow(Icons.pencil, "Umbenennen", { step = 1 })
                 ActionRow(Icons.copy, "Kopie machen", { app.store.duplicate(p); onClose() })
-                ActionRow(Icons.trash, "Löschen", { step = 2 }, MaterialTheme.colorScheme.error)
+                ActionRow(Icons.folder, "In ein Album legen", { step = if (app.store.albums.isEmpty()) 3 else 2 })
+                ActionRow(Icons.trash, "Löschen", { app.store.delete(p); say(Note("Liegt jetzt 30 Tage im Papierkorb.", "Zurückholen") { app.store.trash.firstOrNull { it.id == p.id }?.let(app.store::restore); say(Note("Wieder da.")) }); onClose() }, MaterialTheme.colorScheme.error)
             }
-            1 -> {
-                // Alter Name ist markiert: einfach lostippen ersetzt ihn
-                var name by remember(p.id) { mutableStateOf(TextFieldValue(p.name, TextRange(0, p.name.length))) }
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { delay(150); runCatching { focus.requestFocus() } }
-                val save = { if (name.text.isNotBlank()) { app.store.rename(p, name.text.trim()); onClose() } }
-                OutlinedTextField(
-                    name, { if (it.text.length <= 40) name = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = RoundedCornerShape(20.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontFamily = Figtree),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
-                )
-                BigButton("Speichern", save, Modifier.align(Alignment.End), Icons.check, enabled = name.text.isNotBlank())
+            1 -> NameField(p.name, "Speichern") { app.store.rename(p, it); onClose() }
+            2 -> Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                for (a in app.store.albums) ActionRow(if (p.album == a.id) Icons.check else Icons.folder, a.name, { app.store.move(p, a.id); onClose() })
+                if (p.album != null) ActionRow(Icons.close, "Aus dem Album nehmen", { app.store.move(p, null); onClose() })
+                ActionRow(Icons.plus, "Neues Album", { step = 3 })
             }
-            else -> {
-                Text("„${p.name}“ ist danach für immer weg.", fontSize = 18.sp, lineHeight = 26.sp)
-                Row(Modifier.align(Alignment.End), Arrangement.spacedBy(12.dp)) {
-                    BigButton("Behalten", onClose, tonal = true)
-                    BigButton("Löschen", { app.store.delete(p); say(Note("Bild gelöscht.")); onClose() }, danger = true)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun MotifScreen(app: AppState) {
-    BackHandler { app.home() }
-    val levels = listOf(1 to "Leicht", 2 to "Mittel", 3 to "Schwer")
-    LazyVerticalGrid(
-        GridCells.Adaptive(240.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.back, "Zurück", { app.home() }, color = MaterialTheme.colorScheme.surfaceContainer, size = 56.dp)
-                Spacer(Modifier.width(20.dp))
-                Text("Malen nach Zahlen", fontSize = 40.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
-            }
-        }
-        for ((level, title) in levels) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text(title, Modifier.padding(top = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
-            items(Art.motifs.filter { it.level == level }, key = { it.id }) { m ->
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { app.newNumbers(m) }, Arrangement.spacedBy(10.dp)) {
-                    val pic by produceState(thumbs["motif/${m.id}"]) {
-                        if (value == null) value = withContext(Dispatchers.Default) { m.render(640, m.regions.indices.toSet()) }.also { thumbs.put("motif/${m.id}", it) }
-                    }
-                    Box(Modifier.fillMaxWidth().height(172.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        pic?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    }
-                    Column(Modifier.padding(bottom = 4.dp)) {
-                        Text(m.name, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${m.regions.size} Felder, ${m.palette.size} Farben", fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            else -> NameField("", "Anlegen") { app.store.move(p, app.store.addAlbum(it).id); onClose() }
         }
     }
 }

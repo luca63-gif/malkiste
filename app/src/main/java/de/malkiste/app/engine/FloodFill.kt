@@ -69,8 +69,6 @@ object FloodFill {
         }
 
         // Zwei Bildpunkte unter die geglättete Linienkante, sonst bleibt ein heller Saum
-        val strong = raw(color); val light = raw(FillPattern.light(color))
-        fun paint(i: Int) = if (pattern == FillPattern.SOLID || pattern.strong(i % w, i / w)) strong else light
         repeat(2) {
             tail = 0
             for (i in 0 until n) {
@@ -87,6 +85,13 @@ object FloodFill {
             if (s != INSIDE && s != EDGE) continue
             val x = i % w; val y = i / w
             if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+        }
+        val strong = raw(color); val opaque = color or (0xFF shl 24); val light = FillPattern.light(color)
+        fun paint(i: Int) = if (pattern == FillPattern.SOLID) strong else raw(pattern.color(i % w, i / w, opaque, light, l, t, r, b))
+        for (i in t * w until (b + 1) * w) {
+            val s = st[i]
+            if (s != INSIDE && s != EDGE) continue
+            val x = i % w; val y = i / w
             layer[i] = if (s == INSIDE) paint(i) else edge(all, layer[i], w, h, x, y, seed, paint(i))
         }
         return Result(l, t, r + 1, b + 1)

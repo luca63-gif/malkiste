@@ -2,7 +2,7 @@
 
 Eine einfache Mal-App für Android-Tablets mit Stift, gemacht für Kinder. Das Hauptmenü zeigt nur die eigenen Bilder und ein großes Plus. Keine Werbung, keine Anmeldung, kein Internetzugriff.
 
-![Malen mit echten Stiften in der Seitenleiste](bilder/malen.png)
+![Ein Ausmalbild mit gefüllten Flächen](bilder/malen.png)
 
 ## Installieren
 
@@ -12,21 +12,44 @@ Eine einfache Mal-App für Android-Tablets mit Stift, gemacht für Kinder. Das H
 
 Die App läuft ab Android 10 und ist für Tablets im Querformat gedacht.
 
+Ein Update einfach über die alte Version installieren, die Bilder bleiben erhalten.
+
 ## Was die App kann
 
-- **Zehn Stifte und Pinsel**, von Bleistift über Wachsmaler bis Sprühdose. In der Leiste liegen echte Stifte in der gewählten Farbe.
-- **Farbeimer**, der geschlossene Flächen füllt, auch wenn die Linie eine kleine Lücke hat. Auf Wunsch mit Punkten, Streifen, Herzen und anderen Mustern.
-- **Farbrad** für jede Farbe, 16 Plätze für Lieblingsfarben und fertige Farbkästen.
-- **Malen nach Zahlen** mit 12 eigenen Motiven in drei Schwierigkeitsstufen.
-- **Stiftdruck und „Nur Stift“**: Sobald ein Stift benutzt wird, malen Finger und Handballen nicht mehr mit.
-- **Mehr**: Spiegeln und Mandala, glatte Formen, Sticker, Foto abpausen, drei Ebenen, Pipette, Papiersorten, Text und ein Film, der zeigt, wie das Bild entstanden ist.
+Hinter dem Plus:
+
+- **Leeres Blatt** mit 33 Papieren: Farben, Linien, Vorlagen und Landschaften.
+- **Zeichnen lernen**: 82 Figuren Schritt für Schritt, mit blassen Hilfslinien.
+- **Malen nach Zahlen**: 30 Motive in drei Stufen, dazu eigene Fotos. Das Foto wird nur auf dem Tablet umgerechnet.
+- **Ausmalbilder**, deren Linien beim Malen stehen bleiben.
+- **Punkte verbinden**: 27 Rätsel von leicht bis schwer.
+- **Daumenkino**: Blatt für Blatt zeichnen und abspielen.
+- **Foto abpausen**.
+
+Beim Malen:
+
+- **Zehn Stifte und Pinsel**. In der Leiste liegen echte Stifte in der gewählten Farbe. Einen Stift gedrückt halten, um ihn gegen einen anderen zu tauschen.
+- **Farbeimer** mit 40 Füllarten, von einfarbig bis Weltall. Zum Aussuchen gedrückt halten.
+- **Glatte Formen**: am Ende des Strichs still halten, dann wird daraus eine saubere Form. Solange der Stift liegt, lässt sie sich noch ziehen und drehen.
+- **86 Sticker und Text**, die sich auch später noch schieben, drehen und vergrößern lassen.
+- **Auswählen, Lineal, Spiegeln, Mandala, Pipette, drei Ebenen** und ein Film, der zeigt, wie das Bild entstanden ist.
+- **Farbrad**, Lieblingsfarben, zuletzt benutzte Farben und fertige Farbkästen.
+- **Stift**: Druck wird erkannt, die Stifttaste radiert, und Finger und Handballen malen nicht mit.
+
+Ordnung:
+
+- **Alben**, ein **Papierkorb**, der Bilder 30 Tage aufhebt, und eine **Sicherung** aller Bilder in eine Datei.
 - **Dark Mode**: automatisch, immer hell oder immer dunkel.
 
-Bilder werden von selbst gespeichert. Ein Bild im Menü lange gedrückt halten, um es umzubenennen, zu kopieren oder zu löschen.
+Bilder werden von selbst gespeichert. Ein Bild im Menü lange gedrückt halten, um es umzubenennen, zu kopieren, in ein Album zu legen oder zu löschen.
+
+![Zeichnen lernen, Schritt für Schritt](bilder/lernen.png)
+
+![Punkte verbinden](bilder/punkte.png)
+
+![Einige der Motive für Malen nach Zahlen](bilder/motive.png)
 
 ![Malen nach Zahlen im Dark Mode](bilder/zahlen.png)
-
-![Einige der zwölf Motive](bilder/motive.png)
 
 ## Selbst bauen
 
@@ -39,7 +62,7 @@ Gebraucht werden JDK 17 und das Android SDK (Plattform 35).
 
 Die APK liegt danach in `app/build/outputs/apk/release`. Sie wird mit dem Debug-Schlüssel des eigenen Rechners signiert und lässt sich deshalb nicht über die Version aus den Releases installieren, ohne diese vorher zu entfernen. Dabei gehen die Bilder in der App verloren.
 
-Die Motive und Sticker zeichnet `tools/motifs.js`. Nach Änderungen einmal `node tools/motifs.js` ausführen.
+Die Motive, Sticker und Figuren zeichnet `tools/motifs.js` zusammen mit `tools/figures.js` und `tools/scenes.js`. Nach Änderungen einmal `node tools/motifs.js` ausführen.
 
 ## Lizenz
 

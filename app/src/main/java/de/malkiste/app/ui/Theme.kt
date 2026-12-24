@@ -14,7 +14,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -90,7 +93,10 @@ fun MalkisteTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val system = LocalDensity.current
         val density = Density(uiDensity(constraints.maxWidth, constraints.maxHeight, system.density), min(system.fontScale, 1.1f))
-        CompositionLocalProvider(LocalDark provides dark, LocalDensity provides density) {
+        // Ein Stift wackelt beim Tippen: erst ab einem deutlichen Weg gilt es als Schieben
+        val touch = LocalViewConfiguration.current
+        val calm = remember(touch, density) { object : ViewConfiguration by touch { override val touchSlop = 18 * density.density; override val longPressTimeoutMillis = 420L } }
+        CompositionLocalProvider(LocalDark provides dark, LocalDensity provides density, LocalViewConfiguration provides calm) {
             MaterialTheme(if (dark) Dark else Light, Shapes(large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp)), type, content)
         }
     }

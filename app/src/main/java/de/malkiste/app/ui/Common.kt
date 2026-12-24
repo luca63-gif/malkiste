@@ -11,7 +11,26 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -135,4 +154,38 @@ fun BoxScope.NoteBar(note: Note?, bottom: Dp) {
             }
         }
     }
+}
+
+/** Eine Reihe von Pillen, von denen genau eine gewählt ist. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun <T> PillRow(list: List<T>, now: T, label: (T) -> String, modifier: Modifier = Modifier, icon: (T) -> ImageVector? = { null }, onHold: ((T) -> Unit)? = null, last: (@Composable () -> Unit)? = null, onPick: (T) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        for (t in list) {
+            val on = t == now; val fg = if (on) cs.onPrimary else cs.onSurface
+            Row(
+                Modifier.height(48.dp).clip(CircleShape).background(if (on) cs.primary else cs.surfaceContainerHigh).combinedClickable(onLongClick = onHold?.let { { it(t) } }) { onPick(t) }.padding(horizontal = 20.dp).semantics { selected = on },
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) {
+                icon(t)?.let { Icon(it, null, Modifier.size(22.dp), fg) }
+                Text(label(t), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
+            }
+        }
+        last?.invoke()
+    }
+}
+
+/** Eingabe eines Namens mit Knopf. Der alte Name ist markiert: einfach lostippen ersetzt ihn. */
+@Composable
+fun ColumnScope.NameField(start: String, button: String, onDone: (String) -> Unit) {
+    var name by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
+    val go = { if (name.text.isNotBlank()) onDone(name.text.trim()) }
+    OutlinedTextField(
+        name, { if (it.text.length <= 40) name = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = RoundedCornerShape(20.dp),
+        textStyle = TextStyle(fontSize = 22.sp, fontFamily = Figtree), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }),
+    )
+    BigButton(button, go, Modifier.align(Alignment.End), Icons.check, enabled = name.text.isNotBlank())
 }

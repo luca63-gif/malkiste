@@ -46,6 +46,14 @@ class Prefs(ctx: Context) {
     )
     var rail get() = railS; set(v) { railS = v; edit { putString("rail", v.joinToString(",") { it.name }) } }
 
+    /** Zuletzt benutzte Farben, neueste zuerst. */
+    private var recentS by mutableStateOf(sp.getString("recent", null)?.split(",")?.mapNotNull { it.toIntOrNull() } ?: emptyList())
+    val recent get() = recentS
+    fun used(c: Int) { if (recentS.firstOrNull() != c) { recentS = (listOf(c) + (recentS - c)).take(8); edit { putString("recent", recentS.joinToString(",")) } } }
+
+    /** Wurde schon gezeigt, dass Stifte lange gedrückt werden können? */
+    var holdShown get() = sp.getBoolean("holdShown", false); set(v) = edit { putBoolean("holdShown", v) }
+
     private var favS by mutableStateOf(
         sp.getString("favorites", null)?.split(",")?.mapNotNull { it.toIntOrNull() }
             ?: listOf(0xFFF2545B, 0xFFFF8A3D, 0xFFFFC83D, 0xFF4BB58B, 0xFF6CC7F2, 0xFF4C7DF0, 0xFF7A5AF0, 0xFFF59DB0, 0xFF8A5A3B).map { it.toInt() },

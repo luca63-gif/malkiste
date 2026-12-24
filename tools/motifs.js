@@ -207,7 +207,11 @@ motif('mandala', 'Mandala', 3, [['#FFF0D2', 'Creme'], ['#E4527A', 'Pink'], ['#FF
 });
 
 // ---------- Sticker: Blatt 200 x 200, Farben fest ----------
-const S = [], st = (id, name, ...sh) => S.push({ id, name, sh: sh.map(([d, fill, stroke, w]) => ({ d, f: fill || null, s: stroke || null, w: w || 0 })) });
+// Hinter dem Namen steht, wie viele Formen je Lernschritt dazukommen.
+const S = [], shape = ([d, fill, stroke, w]) => ({ d, f: fill || null, s: stroke || null, w: w || 0 });
+const GROUP = { stern: 'Natur', herz: 'Gesichter', sonne: 'Natur', blume: 'Natur', regenbogen: 'Natur', krone: 'Fantasie', katze: 'Tiere', hund: 'Tiere', fisch: 'Tiere', dino: 'Tiere', rakete: 'Fahrzeuge', schmetterling: 'Tiere', ball: 'Dinge', auto: 'Fahrzeuge', wolke: 'Natur', smiley: 'Gesichter' };
+const PARTS = { sonne: [1, 1, 2, 1], blume: [2, 2, 2, 1], regenbogen: [1, 1, 1, 2], krone: [1, 3, 1, 2], katze: [1, 1, 1, 2, 1, 9], hund: [1, 2, 1, 2, 9], fisch: [1, 1, 1, 1], dino: [1, 2, 1, 9], rakete: [1, 2, 1, 1, 1], schmetterling: [2, 2, 2, 9], ball: [1, 1, 1, 9], auto: [1, 2, 2, 2, 9], smiley: [1, 2, 1] };
+const st = (id, name, ...sh) => { const parts = PARTS[id] || sh.map(() => 1), steps = []; let n = 0; for (const p of parts) if (n < sh.length) steps.push(n = Math.min(sh.length, n + p)); steps[steps.length - 1] = sh.length; S.push({ id, name, cat: GROUP[id], st: steps, sh: sh.map(shape) }); };
 const O = '#1B2424';
 st('stern', 'Stern', [star(100, 106, 88, 42), '#FFC83D', O, 6], [ell(78, 104, 7, 9), O], [ell(122, 104, 7, 9), O], ['M84 124 Q100 140 116 124', null, O, 6]);
 st('herz', 'Herz', [heart(100, 100, 2.05), '#F2545B', O, 6], ['M52 66 Q56 44 74 42', null, '#FFFFFF', 9]);
@@ -226,6 +230,20 @@ st('auto', 'Auto', ['M14 136 L18 104 Q20 94 34 92 L56 58 Q62 50 74 50 L124 50 Q1
 st('wolke', 'Wolke', [cloud(50, 150, 1.02), '#D3ECFA', O, 5], [ell(80, 112, 6, 8), O], [ell(122, 112, 6, 8), O], ['M88 128 Q101 140 114 128', null, O, 5]);
 st('smiley', 'Smiley', [ell(100, 100, 84), '#FFD24A', O, 6], [ell(72, 84, 9, 13), O], [ell(128, 84, 9, 13), O], ['M54 116 C70 164 130 164 146 116 Z', '#FFFFFF', O, 6]);
 
+for (const f of require('./figures.js')({ ell, rect, poly, star, cloud, heart, tf, mir })) { let n = 0; S.push({ id: f.id, name: f.name, cat: f.cat, st: f.steps.map(x => n += x.length), sh: f.steps.flat().map(shape) }); }
+// Ragt etwas über das Blatt, wird die ganze Figur etwas kleiner und mittig gesetzt
+for (const f of S) {
+  const v = f.sh.map(x => ({ q: x.d.match(/-?\d*\.?\d+/g).map(Number), w: x.w / 2 })), xs = [], ys = [];
+  for (const { q, w } of v) q.forEach((n, i) => (i % 2 ? ys : xs).push(n - w, n + w));
+  const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+  if (l >= 1 && t >= 1 && r <= 199 && b <= 199) continue;
+  const k = Math.min(1, 196 / (r - l), 196 / (b - t)), cx = (l + r) / 2, cy = (t + b) / 2;
+  for (const x of f.sh) x.d = map(x.d, (px, py) => [(px - cx) * k + 100, (py - cy) * k + 100]);
+}
+const ORDER = ['Tiere', 'Fahrzeuge', 'Fantasie', 'Figuren', 'Natur', 'Essen', 'Gesichter', 'Dinge'];
+S.sort((a, b) => ORDER.indexOf(a.cat) - ORDER.indexOf(b.cat));
+require('./scenes.js')({ motif, motifs, S, ell, rect, poly, star, cloud, heart, tf, mir, ground, bg, INK });
+
 const out = path.join(__dirname, '..', 'app', 'src', 'main', 'assets');
 fs.writeFileSync(path.join(out, 'motifs.json'), JSON.stringify(motifs));
 fs.writeFileSync(path.join(out, 'stickers.json'), JSON.stringify(S));
@@ -234,6 +252,6 @@ for (const m of motifs) { const used = new Set(m.regions.map(r => r.n)); const m
 if (process.argv[2]) {
   let k = 0;
   const pic = m => `<svg viewBox="0 0 1200 750" style="background:#fff">${m.regions.map(r => { const c = r.c ? `<clipPath id="c${++k}"><path d="${r.c}"/></clipPath>` : ''; return c + `<path d="${r.d}" fill="${m.pal[r.n - 1]}" stroke="${INK}" stroke-width="4" stroke-linejoin="round" ${r.c ? `clip-path="url(#c${k})"` : ''}/>`; }).join('')}${m.deco.map(x => `<path d="${x.d}" fill="${x.fill || 'none'}" stroke="${x.w ? INK : 'none'}" stroke-width="${x.w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
-  const stk = s => `<svg viewBox="0 0 200 200" style="width:150px">${s.sh.map(x => `<path d="${x.d}" fill="${x.f || 'none'}" stroke="${x.s || 'none'}" stroke-width="${x.w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
+  const stk = s => `<svg viewBox="-6 -10 212 216" style="width:150px" data-id="${s.id}">${s.sh.map(x => `<path d="${x.d}" fill="${x.f || 'none'}" stroke="${x.s || 'none'}" stroke-width="${x.w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
   fs.writeFileSync(process.argv[2], `<body style="margin:8px;background:#ddd"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${motifs.map(pic).join('')}</div><div>${S.map(stk).join('')}</div>`);
 }

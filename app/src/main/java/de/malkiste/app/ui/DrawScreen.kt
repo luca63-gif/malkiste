@@ -11,7 +11,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -86,7 +88,9 @@ fun DrawScreen(s: DrawState) {
     BackHandler { s.app.home() }
     LaunchedEffect(s.note) { if (s.note != null) { delay(4500); s.note = null } }
     // Automatisch sichern, sobald kurz nichts passiert
-    LaunchedEffect(s.doc.rev) { delay(6000); if (!s.doc.drawing) s.save() }
+    LaunchedEffect(s.doc, s.doc.rev, s.step) { delay(6000); if (!s.doc.drawing && s.floating == null) s.save() }
+    LaunchedEffect(Unit) { if (!s.prefs.holdShown) { delay(900); s.prefs.holdShown = true; s.note = Note("Tipp: Halte einen Stift oder den Farbeimer gedrückt.") } }
+    Ghost(s)
 
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) s.app.scope.launch { s.setPhoto(s.app.store.photo(uri, s.doc.w, s.doc.h)) }
@@ -99,7 +103,8 @@ fun DrawScreen(s: DrawState) {
         ) { v ->
             v.backdrop = cs.surfaceContainerHighest.toArgb()
             // Änderungen, die der Zeichenfläche selbst nicht auffallen
-            s.symmetry; s.placing; s.prefs.color; s.toolSize
+            s.symmetry; s.floating; s.ruler; s.prefs.color; s.toolSize
+            if (v.doc !== s.doc) v.doc = s.doc
             v.invalidate()
         }
 
@@ -110,16 +115,19 @@ fun DrawScreen(s: DrawState) {
                 RoundButton(Icons.fit, "Ganzes Bild zeigen", { s.view?.resetZoom() }, size = 64.dp, color = cs.surfaceContainer)
             }
             Row(Modifier.height(64.dp).background(cs.surfaceContainer, CircleShape).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                RoundButton(Icons.undo, "Rückgängig", { s.doc.undo() }, enabled = s.doc.canUndo)
-                RoundButton(Icons.redo, "Wiederholen", { s.doc.redo() }, enabled = s.doc.canRedo)
-                RoundButton(Icons.layers, "Ebenen", { s.overlay = Overlay.LAYERS })
-                RoundButton(Icons.more, "Mehr", { s.overlay = Overlay.MORE })
+                RoundButton(Icons.undo, "Rückgängig", { s.undo() }, enabled = s.doc.canUndo || s.floating != null)
+                RoundButton(Icons.redo, "Wiederholen", { s.doc.redo() }, enabled = s.doc.canRedo && s.floating == null)
+                RoundButton(Icons.layers, "Ebenen", { s.settle(); s.overlay = Overlay.LAYERS })
             }
         }
 
         StatusChip(s, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
-        BottomBar(s, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).alpha(animateFloatAsState(if (s.underBar) .18f else 1f, label = "bar").value))
-        NoteBar(s.note, 124.dp)
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).alpha(animateFloatAsState(if (s.underBar) .18f else 1f, label = "bar").value), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            s.flip?.let { FlipBar(s, it) }
+            BottomBar(s, Modifier)
+        }
+        if (s.lesson != null) LessonCard(s, s.lesson, Modifier.align(Alignment.TopStart).padding(start = 128.dp, top = 24.dp).alpha(animateFloatAsState(if (s.underCard) .18f else 1f, label = "card").value))
+        NoteBar(s.note, if (s.flip == null) 124.dp else 200.dp)
 
         Overlays(s) { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     }
@@ -146,11 +154,12 @@ private fun Rail(s: DrawState, modifier: Modifier) {
         Box(Modifier.fillMaxHeight().width(80.dp).background(cs.surfaceContainer, RoundedCornerShape(40.dp)).clickable(MutableInteractionSource(), null) {})
         Column(Modifier.fillMaxHeight().width(108.dp).clip(railClip).verticalScroll(rememberScrollState()).padding(vertical = 12.dp).height(slots), Arrangement.SpaceBetween) {
             RoundButton(Icons.back, "Zurück zum Menü", { s.app.home() }, Modifier.padding(start = 16.dp))
-            for (t in s.prefs.rail) PenSlot(t, color, s.tool == t) { y -> s.choose(t); bubble = t to y }
-            RoundButton(Icons.more, "Alle Stifte", { s.overlay = Overlay.PENS }, Modifier.padding(start = 18.dp), size = 44.dp)
+            s.prefs.rail.forEachIndexed { i, t -> PenSlot(t, color, s.tool == t, "Alle Stifte", { s.slot = i; s.overlay = Overlay.PENS }) { y -> s.choose(t); bubble = t to y } }
             Box(Modifier.padding(start = 20.dp).size(40.dp, 2.dp).background(cs.outlineVariant, CircleShape))
-            PenSlot(Tool.BUCKET, color, s.tool == Tool.BUCKET) { y -> s.choose(Tool.BUCKET); bubble = Tool.BUCKET to y }
-            PenSlot(Tool.ERASER, color, s.tool == Tool.ERASER) { y -> s.choose(Tool.ERASER); bubble = Tool.ERASER to y }
+            PenSlot(Tool.BUCKET, color, s.tool == Tool.BUCKET, "Alle Füllstile", { s.choose(Tool.BUCKET); s.overlay = Overlay.PATTERNS }) { y -> s.choose(Tool.BUCKET); bubble = Tool.BUCKET to y }
+            PenSlot(Tool.ERASER, color, s.tool == Tool.ERASER, null, null) { y -> s.choose(Tool.ERASER); bubble = Tool.ERASER to y }
+            Box(Modifier.padding(start = 20.dp).size(40.dp, 2.dp).background(cs.outlineVariant, CircleShape))
+            RoundButton(Icons.apps, "Funktionen", { s.settle(); s.overlay = Overlay.MORE }, Modifier.padding(start = 14.dp), size = 52.dp, color = cs.primaryContainer, tint = cs.onPrimaryContainer)
         }
         val shown = remember { mutableStateOf<Pair<Tool, Float>?>(null) }
         if (bubble != null) shown.value = bubble
@@ -162,14 +171,16 @@ private fun Rail(s: DrawState, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PenSlot(t: Tool, color: Color, on: Boolean, onClick: (Float) -> Unit) {
+private fun PenSlot(t: Tool, color: Color, on: Boolean, holdLabel: String?, onHold: (() -> Unit)?, onClick: (Float) -> Unit) {
     val cs = MaterialTheme.colorScheme
     var y by remember { mutableStateOf(0f) }
     val tip by animateDpAsState(if (on) 90.dp else 68.dp, label = "tip")
     val back by animateFloatAsState(if (on) 1f else 0f, label = "back")
     Box(
-        Modifier.width(108.dp).height(60.dp).onGloballyPositioned { y = it.positionInParent().y }.clickable(MutableInteractionSource(), null) { onClick(y) }
+        Modifier.width(108.dp).height(58.dp).onGloballyPositioned { y = it.positionInParent().y }
+            .combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = holdLabel, onLongClick = onHold) { onClick(y) }
             .semantics { contentDescription = t.label; selected = on },
     ) {
         Box(Modifier.offset(12.dp).size(56.dp, 60.dp).alpha(back).background(cs.primary, RoundedCornerShape(20.dp)))
@@ -185,20 +196,20 @@ private fun BottomBar(s: DrawState, modifier: Modifier) {
     val drag = remember { MutableInteractionSource() }
     val dragging by drag.collectIsDraggedAsState()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedVisibility(dragging && s.placing == null, enter = fadeIn(), exit = fadeOut()) { SizePreview(s) }
+        AnimatedVisibility(dragging && s.floating == null, enter = fadeIn(), exit = fadeOut()) { SizePreview(s) }
         Row(Modifier.height(80.dp).background(cs.surfaceContainer, CircleShape).clickable(MutableInteractionSource(), null) {}.padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             Row(Modifier.alpha(if (t.max > 0) 1f else .32f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(cs.onSurface, CircleShape))
                 Slider(
-                    s.prefs.size(t), { s.prefs.setSize(t, it) }, Modifier.width(176.dp).semantics { contentDescription = "Größe" }, enabled = t.max > 0, interactionSource = drag,
+                    s.prefs.size(t), { s.resize(it) }, Modifier.width(176.dp).semantics { contentDescription = "Größe" }, enabled = t.max > 0, interactionSource = drag,
                     colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary, inactiveTrackColor = cs.surfaceVariant, disabledThumbColor = cs.outline, disabledActiveTrackColor = cs.outline, disabledInactiveTrackColor = cs.outlineVariant),
                 )
                 Box(Modifier.size(24.dp).background(cs.onSurface, CircleShape))
             }
             Box(Modifier.size(2.dp, 40.dp).background(cs.outlineVariant))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Auf schwarzem Papier wäre Schwarz unsichtbar
-                val shown = if (s.doc.paper == Paper.BLACK) listOf("Weiß" to WHITE) + quick.drop(1) else quick
+                // Auf dunklem Papier wäre Schwarz unsichtbar
+                val shown = if (s.doc.paper.dark) listOf("Weiß" to WHITE) + quick.drop(1) else quick
                 for ((label, c) in shown) Swatch(Color(c), label, s.prefs.color == c) { s.prefs.color = c }
                 val own = shown.none { it.second == s.prefs.color }
                 Box(
@@ -234,10 +245,13 @@ private fun SizePreview(s: DrawState) {
 @Composable
 private fun StatusChip(s: DrawState, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
+    val f = s.floating
     val text = when {
-        s.placing != null -> "Schiebe den Text an seinen Platz"
+        f != null -> "Schieben, an den Ecken drehen"
         s.special == Tool.STICKER -> "Tippe ins Bild: ${Art.sticker(s.sticker).name}"
         s.special == Tool.PIPETTE -> "Tippe auf eine Farbe im Bild"
+        s.special == Tool.SELECT -> "Umkreise etwas im Bild"
+        s.ruler != null -> "Male an der Kante entlang"
         s.symmetry != Symmetry.OFF -> "Spiegeln: ${s.symmetry.label}"
         else -> null
     }
@@ -247,9 +261,14 @@ private fun StatusChip(s: DrawState, modifier: Modifier) {
         Row(Modifier.height(64.dp).background(cs.primaryContainer, CircleShape).padding(start = 26.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(last, color = cs.onPrimaryContainer, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(4.dp))
-            if (s.special == Tool.STICKER) RoundButton(Icons.sticker, "Anderer Sticker", { s.overlay = Overlay.STICKERS }, tint = cs.onPrimaryContainer)
-            if (s.placing != null) RoundButton(Icons.check, "Text einsetzen", { s.finishText(true) }, color = cs.primary, tint = cs.onPrimary)
-            RoundButton(Icons.close, "Beenden", { if (s.placing != null) s.finishText(false) else if (s.special != null) s.special = null else s.symmetry = Symmetry.OFF }, tint = cs.onPrimaryContainer)
+            if (f != null) {
+                RoundButton(Icons.copy, "Kopieren", { s.copyFloating() }, tint = cs.onPrimaryContainer)
+                RoundButton(Icons.trash, "Wegwerfen", { s.deleteFloating() }, tint = cs.onPrimaryContainer)
+                RoundButton(Icons.check, "Einsetzen", { s.settle() }, color = cs.primary, tint = cs.onPrimary)
+            } else {
+                if (s.special == Tool.STICKER) RoundButton(Icons.sticker, "Anderer Sticker", { s.overlay = Overlay.STICKERS }, tint = cs.onPrimaryContainer)
+                RoundButton(Icons.close, "Beenden", { if (s.special != null) s.special = null else if (s.ruler != null) s.toggleRuler() else s.symmetry = Symmetry.OFF }, tint = cs.onPrimaryContainer)
+            }
         }
     }
 }
@@ -263,4 +282,5 @@ private fun BoxScope.Overlays(s: DrawState, pickPhoto: () -> Unit) {
     ToolDialogs(s, close, pickPhoto)
     ColorPanel(s.prefs, s.overlay == Overlay.COLORS, close)
     if (s.overlay == Overlay.FILM) Film(s, close)
+    if (s.overlay == Overlay.FLIP && s.flip != null) FlipPlayer(s, s.flip, close)
 }
